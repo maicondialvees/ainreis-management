@@ -37,16 +37,20 @@ class TeamRbacTest extends TestCase
         $tenantBId = $tenantB->json('tenant.id');
 
         // Owner A cria um staff dentro do Tenant A
-        $this->withHeaders([
-            'Authorization' => 'Bearer ' . $tokenOwnerA,
-            'X-Tenant-Id' => $tenantAId,
-        ])->postJson('/api/v1/team/users', [
-            'name' => 'Barbeiro Staff',
-            'email' => 'staff@rbac.local',
-            'password' => 'SenhaForte123',
-            'role' => 'staff',
-        ])->assertStatus(201);
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->withToken($tokenOwnerA)
+            ->withHeader('X-Tenant-Id', $tenantAId)
+            ->postJson('/api/v1/team/users', [
+                'name' => 'Barbeiro Staff',
+                'email' => 'staff@rbac.local',
+                'password' => 'SenhaForte123',
+                'role' => 'staff',
+            ])->assertStatus(201);
 
+        // Login como Staff
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
         $loginStaff = $this->postJson('/api/v1/auth/login', [
             'email' => 'staff@rbac.local',
             'password' => 'SenhaForte123',
@@ -54,36 +58,38 @@ class TeamRbacTest extends TestCase
 
         $tokenStaff = $loginStaff->json('token');
 
-        // Staff nao pode criar utilizadores nem alterar modulos
-        $this->withHeaders([
-            'Authorization' => 'Bearer ' . $tokenStaff,
-            'X-Tenant-Id' => $tenantAId,
-        ])->postJson('/api/v1/team/users', [
-            'name' => 'Outro Staff',
-            'email' => 'staff2@rbac.local',
-            'password' => 'SenhaForte123',
-            'role' => 'staff',
-        ])->assertStatus(403);
+        // Staff NAO pode criar utilizadores nem alterar modulos (403)
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->withToken($tokenStaff)
+            ->withHeader('X-Tenant-Id', $tenantAId)
+            ->postJson('/api/v1/team/users', [
+                'name' => 'Outro Staff',
+                'email' => 'staff2@rbac.local',
+                'password' => 'SenhaForte123',
+                'role' => 'staff',
+            ])->assertStatus(403);
 
-        $this->withHeaders([
-            'Authorization' => 'Bearer ' . $tokenStaff,
-            'X-Tenant-Id' => $tenantAId,
-        ])->patchJson('/api/v1/tenant/modules/pos', [
-            'is_enabled' => false,
-        ])->assertStatus(403);
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->withToken($tokenStaff)
+            ->withHeader('X-Tenant-Id', $tenantAId)
+            ->patchJson('/api/v1/tenant/modules/pos', [
+                'is_enabled' => false,
+            ])->assertStatus(403);
 
-        // Listagem da equipa do Tenant A nao inclui Owner B
-        $teamA = $this->withHeaders([
-            'Authorization' => 'Bearer ' . $tokenOwnerA,
-            'X-Tenant-Id' => $tenantAId,
-        ])->getJson('/api/v1/team/users')->assertStatus(200);
+        // Owner A lista equipa e confirma isolamento
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $teamA = $this->withToken($tokenOwnerA)
+            ->withHeader('X-Tenant-Id', $tenantAId)
+            ->getJson('/api/v1/team/users')
+            ->assertStatus(200);
 
         $emails = collect($teamA->json('data'))->pluck('email');
         $this->assertContains('ownera@rbac.local', $emails);
         $this->assertContains('staff@rbac.local', $emails);
         $this->assertNotContains('ownerb@rbac.local', $emails);
-
-        // Garante que o Tenant B nao foi afetado
         $this->assertNotEquals($tenantAId, $tenantBId);
     }
 }
