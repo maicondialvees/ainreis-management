@@ -15,6 +15,8 @@ class Client extends Model
         'email',
         'phone',
         'document',
+        'birth_date',
+        'address',
         'notes',
         'is_active',
     ];
@@ -23,6 +25,7 @@ class Client extends Model
     {
         return [
             'is_active' => 'boolean',
+            'birth_date' => 'date:Y-m-d',
         ];
     }
 }

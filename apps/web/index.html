@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AinReis Management</title>
+  <link rel="icon" href="assets/favicon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="auth-view" class="auth-container">
+    <div class="auth-card">
+      <img src="assets/logo-horizontal.png" alt="AinReis Management" class="auth-logo" />
+      <p class="subtitle">Um novo conceito em sistemas</p>
+
+      <div class="tabs">
+        <button id="tab-login" class="tab active" type="button">Entrar</button>
+        <button id="tab-register" class="tab" type="button">Criar conta</button>
+      </div>
+
+      <form id="login-form" class="form">
+        <label>E-mail
+          <input type="email" id="login-email" required placeholder="voce@empresa.com" />
+        </label>
+        <label>Senha
+          <div class="password-field">
+            <input type="password" id="login-password" required placeholder="••••••••" />
+            <button type="button" class="toggle-pass" data-target="login-password">Ver</button>
+          </div>
+        </label>
+        <button type="submit" class="btn-primary">Entrar</button>
+      </form>
+
+      <form id="register-form" class="form hidden">
+        <label>Nome da empresa
+          <input type="text" id="reg-company" required placeholder="Sua empresa" />
+        </label>
+        <label>Seu nome
+          <input type="text" id="reg-name" required placeholder="Seu nome" />
+        </label>
+        <label>E-mail
+          <input type="email" id="reg-email" required placeholder="voce@empresa.com" />
+        </label>
+        <label>Senha
+          <div class="password-field">
+            <input type="password" id="reg-password" required minlength="6" placeholder="Mínimo 6 caracteres" />
+            <button type="button" class="toggle-pass" data-target="reg-password">Ver</button>
+          </div>
+        </label>
+        <label>Confirmar senha
+          <div class="password-field">
+            <input type="password" id="reg-password-confirm" required minlength="6" placeholder="Repita a senha" />
+            <button type="button" class="toggle-pass" data-target="reg-password-confirm">Ver</button>
+          </div>
+        </label>
+        <button type="submit" class="btn-primary">Criar empresa</button>
+      </form>
+
+      <p id="auth-msg" class="msg"></p>
+    </div>
+  </div>
+
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img src="assets/logo-horizontal.png" alt="AinReis Management" class="topbar-logo" />
+        <span class="topbar-tagline">Um novo conceito em sistemas</span>
+      </div>
+      <button id="btn-logout" class="btn-ghost" type="button">Sair</button>
+    </header>
+
+    <nav class="nav-tabs">
+      <button class="nav-btn active" data-section="dashboard" type="button">Resumo</button>
+      <button class="nav-btn" data-section="clients" type="button">Clientes</button>
+      <button class="nav-btn" data-section="services" type="button">Serviços</button>
+      <button class="nav-btn" data-section="products" type="button">Produtos</button>
+      <button class="nav-btn" data-section="appointments" type="button">Agenda</button>
+      <button class="nav-btn" data-section="transactions" type="button">Caixa</button>
+    </nav>
+
+    <main class="content">
+      <p id="app-msg" class="msg" style="margin-bottom:12px;"></p>
+
+      <section id="sec-dashboard" class="section">
+        <div class="cards">
+          <div class="card"><span>Entradas</span><strong id="sum-in">R$ 0,00</strong></div>
+          <div class="card"><span>Saídas</span><strong id="sum-out">R$ 0,00</strong></div>
+          <div class="card highlight"><span>Saldo</span><strong id="sum-balance">R$ 0,00</strong></div>
+        </div>
+      </section>
+
+      <section id="sec-clients" class="section hidden">
+        <form id="client-form" class="inline-form">
+          <input type="text" id="client-name" required placeholder="Nome do cliente" />
+          <input type="text" id="client-document" placeholder="CPF" />
+          <input type="email" id="client-email" placeholder="E-mail" />
+          <input type="text" id="client-phone" placeholder="Telefone" />
+          <input type="date" id="client-birth-date" placeholder="Data de nascimento" />
+          <input type="text" id="client-address" placeholder="Endereço" />
+          <button type="submit" class="btn-primary">Adicionar</button>
+        </form>
+        <ul id="clients-list" class="list"></ul>
+      </section>
+
+      <section id="sec-services" class="section hidden">
+        <form id="service-form" class="inline-form">
+          <input type="text" id="service-name" required placeholder="Nome do serviço" />
+          <input type="number" id="service-duration" value="30" min="5" placeholder="Min" />
+          <input type="number" id="service-price" step="0.01" min="0" required placeholder="Preço" />
+          <button type="submit" class="btn-primary">Adicionar</button>
+        </form>
+        <ul id="services-list" class="list"></ul>
+      </section>
+
+      <section id="sec-products" class="section hidden">
+        <form id="product-form" class="inline-form">
+          <input type="text" id="product-name" required placeholder="Nome do produto" />
+          <input type="text" id="product-sku" placeholder="Código / SKU" />
+          <input type="number" id="product-price" step="0.01" min="0" required placeholder="Preço" />
+          <input type="number" id="product-stock" min="0" value="0" placeholder="Estoque" />
+          <button type="submit" class="btn-primary">Adicionar</button>
+        </form>
+        <ul id="products-list" class="list"></ul>
+      </section>
+
+      <section id="sec-appointments" class="section hidden">
+        <form id="appt-form" class="inline-form">
+          <select id="appt-client" required></select>
+          <select id="appt-service" required></select>
+          <input type="datetime-local" id="appt-start" required />
+          <button type="submit" class="btn-primary">Agendar</button>
+        </form>
+        <ul id="appointments-list" class="list"></ul>
+      </section>
+
+      <section id="sec-transactions" class="section hidden">
+        <form id="tx-form" class="inline-form">
+          <select id="tx-type">
+            <option value="in">Entrada</option>
+            <option value="out">Saída</option>
+          </select>
+          <input type="text" id="tx-desc" required placeholder="Descrição" />
+          <input type="number" id="tx-amount" step="0.01" min="0.01" required placeholder="Valor" />
+          <select id="tx-method">
+            <option value="pix">PIX</option>
+            <option value="cash">Dinheiro</option>
+            <option value="card">Cartão</option>
+            <option value="transfer">Transferência</option>
+          </select>
+          <button type="submit" class="btn-primary">Lançar</button>
+        </form>
+        <ul id="transactions-list" class="list"></ul>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
