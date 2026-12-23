@@ -23,6 +23,7 @@ Route::prefix('v1')->group(function () {
 
     Route::prefix('public/{tenantId}')->group(function () {
         Route::get('/booking-info', [PublicBookingController::class, 'info']);
+        Route::get('/slots', [PublicBookingController::class, 'slots']);
         Route::post('/book', [PublicBookingController::class, 'book']);
     });
 
@@ -83,6 +84,8 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/company-profile', [CompanyProfileController::class, 'show']);
         Route::put('/company-profile', [CompanyProfileController::class, 'update']);
+        Route::post('/schedule-exceptions', [CompanyProfileController::class, 'storeException']);
+        Route::delete('/schedule-exceptions/{id}', [CompanyProfileController::class, 'destroyException']);
 
         Route::get('/service-orders', [ServiceOrderController::class, 'index']);
         Route::post('/service-orders', [ServiceOrderController::class, 'store']);

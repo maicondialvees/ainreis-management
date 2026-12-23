@@ -5,23 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Agendar Serviço — AinReis Management</title>
   <link rel="stylesheet" href="styles.css" />
+  <style>
+    .slots-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px;margin-top:4px;}
+    .slot-btn{padding:9px 6px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--text);font-weight:600;font-size:0.88rem;cursor:pointer;}
+    .slot-btn:hover{border-color:var(--accent);background:#f0f9ff;}
+    .slot-btn.selected{background:var(--primary);color:#fff;border-color:var(--primary);}
+  </style>
 </head>
 <body>
   <div class="auth-container">
-    <div class="auth-card" style="max-width:460px;">
+    <div class="auth-card" style="max-width:480px;">
       <img id="pub-logo" src="assets/logo-horizontal.png" alt="Logo da empresa" class="auth-logo" />
       <h2 id="pub-company-name" style="text-align:center;margin:4px 0 4px;font-size:1.25rem;">Agendamento Online</h2>
-      <p id="pub-company-meta" class="subtitle" style="margin-bottom:18px;">Escolha o serviço e o melhor horário para você</p>
+      <p id="pub-company-meta" class="subtitle" style="margin-bottom:18px;">Escolha o serviço, a data e um horário disponível</p>
 
       <form id="pub-book-form" class="form">
         <label>Serviço *
-          <select id="pub-service" required>
-            <option value="">Carregando serviços...</option>
-          </select>
+          <select id="pub-service" required><option value="">Carregando serviços...</option></select>
         </label>
-        <label>Data e Horário *
-          <input type="datetime-local" id="pub-start" required />
+        <label>Data *
+          <input type="date" id="pub-date" required />
         </label>
+        <div>
+          <span style="font-size:0.84rem;font-weight:500;color:var(--muted);">Horários disponíveis *</span>
+          <div id="pub-slots" class="slots-grid"><span class="meta">Escolha uma data acima</span></div>
+          <input type="hidden" id="pub-time" required />
+        </div>
         <label>Seu Nome *
           <input type="text" id="pub-name" required placeholder="Nome completo" />
         </label>
@@ -36,58 +45,92 @@
         </label>
         <button type="submit" class="btn-fab" style="width:100%;margin-top:4px;">Confirmar Agendamento</button>
       </form>
-
       <p id="pub-msg" class="msg" style="text-align:center;"></p>
     </div>
   </div>
 
   <script>
-    const API_BASE = 'http://localhost:8000/api/v1';
+    const API_BASE = (window.AINREIS_CONFIG && window.AINREIS_CONFIG.API_BASE) || 'http://localhost:8000/api/v1';
     const params = new URLSearchParams(window.location.search);
     const tenantId = params.get('empresa') || '';
     const msgEl = document.getElementById('pub-msg');
     const fmtMoney = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const dateInput = document.getElementById('pub-date');
+    dateInput.min = todayStr;
+    dateInput.value = todayStr;
 
     function showMsg(text, ok = false) {
       msgEl.textContent = text;
       msgEl.style.color = ok ? '#15803d' : '#b91c1c';
     }
 
-    async function loadBookingInfo() {
-      if (!tenantId) {
-        showMsg('Link de agendamento inválido. Falta o código da empresa.');
-        return;
+    async function loadSlots() {
+      const box = document.getElementById('pub-slots');
+      const timeHidden = document.getElementById('pub-time');
+      timeHidden.value = '';
+      if (!tenantId || !dateInput.value) return;
+      box.innerHTML = '<span class="meta">Buscando horários...</span>';
+      try {
+        const res = await fetch(`${API_BASE}/public/${tenantId}/slots?date=${dateInput.value}`);
+        const data = await res.json();
+        if (data.closed) {
+          box.innerHTML = `<span class="meta" style="color:#b91c1c;">${data.reason || 'Sem atendimento.'}</span>`;
+          return;
+        }
+        if (!data.slots || !data.slots.length) {
+          box.innerHTML = '<span class="meta">Nenhum horário livre restante para esta data.</span>';
+          return;
+        }
+        box.innerHTML = data.slots.map((s) => `<button type="button" class="slot-btn" data-time="${s}">${s}</button>`).join('');
+        box.querySelectorAll('.slot-btn').forEach((btn) => {
+          btn.onclick = () => {
+            box.querySelectorAll('.slot-btn').forEach((b) => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            timeHidden.value = btn.dataset.time;
+          };
+        });
+      } catch (err) {
+        box.innerHTML = '<span class="meta">Erro ao carregar horários.</span>';
       }
+    }
+
+    async function loadBookingInfo() {
+      if (!tenantId) return showMsg('Link inválido.');
       try {
         const res = await fetch(`${API_BASE}/public/${tenantId}/booking-info`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || 'Empresa não encontrada.');
-
         document.getElementById('pub-company-name').textContent = data.company.name;
         const meta = [data.company.phone, data.company.address].filter(Boolean).join(' • ');
         if (meta) document.getElementById('pub-company-meta').textContent = meta;
         if (data.company.logo_data) document.getElementById('pub-logo').src = data.company.logo_data;
-
         const sel = document.getElementById('pub-service');
         sel.innerHTML = data.services.length
           ? '<option value="">Selecione um serviço...</option>' +
             data.services.map((s) => `<option value="${s.id}">${s.name} — ${fmtMoney(s.price)} (${s.duration_minutes} min)</option>`).join('')
-          : '<option value="">Nenhum serviço disponível no momento</option>';
+          : '<option value="">Nenhum serviço disponível</option>';
+        await loadSlots();
       } catch (err) {
         showMsg(err.message);
       }
     }
 
+    dateInput.onchange = loadSlots;
+
     document.getElementById('pub-book-form').onsubmit = async (e) => {
       e.preventDefault();
-      if (!tenantId) return showMsg('Link inválido.');
+      const timeVal = document.getElementById('pub-time').value;
+      if (!timeVal) return showMsg('Selecione um horário disponível.');
+      const startsAt = `${dateInput.value}T${timeVal}:00`;
       try {
         const res = await fetch(`${API_BASE}/public/${tenantId}/book`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({
             service_id: document.getElementById('pub-service').value,
-            starts_at: document.getElementById('pub-start').value,
+            starts_at: startsAt,
             client_name: document.getElementById('pub-name').value.trim(),
             client_phone: document.getElementById('pub-phone').value.trim(),
             client_email: document.getElementById('pub-email').value.trim() || null,
@@ -100,6 +143,8 @@
           throw new Error(firstErr || data.message || 'Erro ao agendar.');
         }
         e.target.reset();
+        dateInput.value = todayStr;
+        await loadSlots();
         showMsg(`Agendamento confirmado para ${new Date(data.data.starts_at).toLocaleString('pt-BR')}!`, true);
       } catch (err) {
         showMsg(err.message);
@@ -108,5 +153,6 @@
 
     loadBookingInfo();
   </script>
+  <script src="config.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:8000/api/v1';
+const API_BASE = (window.AINREIS_CONFIG && window.AINREIS_CONFIG.API_BASE) || 'http://localhost:8000/api/v1';
 
 const state = {
   token: localStorage.getItem('ainreis_token') || '',
@@ -1369,4 +1369,343 @@ if (teamForm) {
 const _teamProfileBtn = document.getElementById('btn-profile-menu');
 if (_teamProfileBtn) {
   _teamProfileBtn.addEventListener('click', loadTeamUsers);
+}
+// --- EDIÇÃO INLINE (CLIENTES, SERVIÇOS E PRODUTOS) ---
+const editingIds = { client: null, service: null, product: null };
+
+function resetFormEdit(kind, formId, btnText) {
+  editingIds[kind] = null;
+  const form = document.getElementById(formId);
+  if (form) {
+    form.reset();
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.textContent = btnText;
+  }
+}
+
+window.editClient = (id) => {
+  const c = state.clients.find((x) => x.id === id);
+  if (!c) return;
+  editingIds.client = id;
+  document.getElementById('client-name').value = c.name || '';
+  document.getElementById('client-document').value = c.document || '';
+  document.getElementById('client-email').value = c.email || '';
+  document.getElementById('client-phone').value = c.phone || '';
+  document.getElementById('client-birth-date').value = c.birth_date || '';
+  document.getElementById('client-address').value = c.address || '';
+  const form = document.getElementById('client-form');
+  form.querySelector('button[type="submit"]').textContent = 'Atualizar cliente';
+  document.getElementById('client-form-wrap').classList.remove('hidden');
+  document.getElementById('client-name').focus();
+};
+
+window.editService = (id) => {
+  const s = state.services.find((x) => x.id === id);
+  if (!s) return;
+  editingIds.service = id;
+  document.getElementById('service-name').value = s.name || '';
+  document.getElementById('service-duration').value = s.duration_minutes || 30;
+  document.getElementById('service-price').value = s.price || 0;
+  const form = document.getElementById('service-form');
+  form.querySelector('button[type="submit"]').textContent = 'Atualizar serviço';
+  document.getElementById('service-form-wrap').classList.remove('hidden');
+  document.getElementById('service-name').focus();
+};
+
+window.editProduct = (id) => {
+  const p = state.products.find((x) => x.id === id);
+  if (!p) return;
+  editingIds.product = id;
+  document.getElementById('product-name').value = p.name || '';
+  document.getElementById('product-sku').value = p.sku || '';
+  document.getElementById('product-price').value = p.price || 0;
+  document.getElementById('product-stock').value = p.stock ?? 0;
+  const form = document.getElementById('product-form');
+  form.querySelector('button[type="submit"]').textContent = 'Atualizar produto';
+  document.getElementById('product-form-wrap').classList.remove('hidden');
+  document.getElementById('product-name').focus();
+};
+
+// Re-escreve renderizações para incluir botão Editar ao lado de Excluir
+const _origRenderClientsEdit = renderClients;
+renderClients = function () {
+  _origRenderClientsEdit();
+  const tbody = document.getElementById('clients-tbody');
+  if (!tbody) return;
+  const q = (document.getElementById('search-clients').value || '').toLowerCase();
+  const rows = state.clients.filter((c) =>
+    `${c.name} ${c.document || ''} ${c.email || ''} ${c.phone || ''}`.toLowerCase().includes(q)
+  );
+  if (!rows.length) return;
+  tbody.innerHTML = rows.map((c) => `
+    <tr>
+      <td><span class="avatar">${initials(c.name)}</span><strong>${c.name}</strong></td>
+      <td>${c.document || '-'}</td>
+      <td>${c.phone || '-'}</td>
+      <td>${c.email || '-'}</td>
+      <td>${c.birth_date || '-'}</td>
+      <td>${c.address || '-'}</td>
+      <td class="col-action" style="white-space:nowrap;">
+        <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:0.8rem;" onclick="editClient('${c.id}')">Editar</button>
+        <button type="button" class="btn-danger-sm" onclick="removeItem('/clients/${c.id}', loadClients, 'Cliente removido.')">Excluir</button>
+      </td>
+    </tr>
+  `).join('');
+};
+
+const _origRenderServicesEdit = renderServices;
+renderServices = function () {
+  _origRenderServicesEdit();
+  const tbody = document.getElementById('services-tbody');
+  if (!tbody) return;
+  const q = (document.getElementById('search-services').value || '').toLowerCase();
+  const rows = state.services.filter((s) => (s.name || '').toLowerCase().includes(q));
+  if (!rows.length) return;
+  tbody.innerHTML = rows.map((s) => `
+    <tr>
+      <td><strong>${s.name}</strong></td>
+      <td>${s.duration_minutes} min</td>
+      <td><strong>${fmtMoney(s.price)}</strong></td>
+      <td class="col-action" style="white-space:nowrap;">
+        <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:0.8rem;" onclick="editService('${s.id}')">Editar</button>
+        <button type="button" class="btn-danger-sm" onclick="removeItem('/services/${s.id}', loadServices, 'Serviço removido.')">Excluir</button>
+      </td>
+    </tr>
+  `).join('');
+};
+
+const _origRenderProductsEdit = renderProducts;
+renderProducts = function () {
+  _origRenderProductsEdit();
+  const tbody = document.getElementById('products-tbody');
+  if (!tbody) return;
+  const q = (document.getElementById('search-products').value || '').toLowerCase();
+  const rows = state.products.filter((p) => `${p.name} ${p.sku || ''}`.toLowerCase().includes(q));
+  if (!rows.length) return;
+  tbody.innerHTML = rows.map((p) => `
+    <tr>
+      <td><strong>${p.name}</strong></td>
+      <td>${p.sku || '-'}</td>
+      <td><strong>${fmtMoney(p.price)}</strong></td>
+      <td><span class="badge">${p.stock} un.</span></td>
+      <td class="col-action" style="white-space:nowrap;">
+        <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:0.8rem;" onclick="editProduct('${p.id}')">Editar</button>
+        <button type="button" class="btn-danger-sm" onclick="removeItem('/products/${p.id}', loadProducts, 'Produto removido.')">Excluir</button>
+      </td>
+    </tr>
+  `).join('');
+};
+
+// Submits com suporte a PATCH (editar) ou POST (novo)
+document.getElementById('client-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const isEdit = Boolean(editingIds.client);
+  try {
+    await api(isEdit ? `/clients/${editingIds.client}` : '/clients', {
+      method: isEdit ? 'PATCH' : 'POST',
+      body: JSON.stringify({
+        name: document.getElementById('client-name').value.trim(),
+        document: document.getElementById('client-document').value.trim() || null,
+        email: document.getElementById('client-email').value.trim() || null,
+        phone: document.getElementById('client-phone').value.trim() || null,
+        birth_date: document.getElementById('client-birth-date').value || null,
+        address: document.getElementById('client-address').value.trim() || null,
+      }),
+    });
+    resetFormEdit('client', 'client-form', 'Salvar cliente');
+    document.getElementById('client-form-wrap').classList.add('hidden');
+    await loadClients();
+    setAppMsg(isEdit ? 'Cliente atualizado com sucesso.' : 'Cliente salvo com sucesso.');
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+
+document.getElementById('service-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const isEdit = Boolean(editingIds.service);
+  try {
+    await api(isEdit ? `/services/${editingIds.service}` : '/services', {
+      method: isEdit ? 'PATCH' : 'POST',
+      body: JSON.stringify({
+        name: document.getElementById('service-name').value.trim(),
+        duration_minutes: Number(document.getElementById('service-duration').value),
+        price: Number(document.getElementById('service-price').value),
+      }),
+    });
+    resetFormEdit('service', 'service-form', 'Salvar serviço');
+    document.getElementById('service-form-wrap').classList.add('hidden');
+    await loadServices();
+    setAppMsg(isEdit ? 'Serviço atualizado com sucesso.' : 'Serviço salvo com sucesso.');
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+
+document.getElementById('product-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const isEdit = Boolean(editingIds.product);
+  try {
+    await api(isEdit ? `/products/${editingIds.product}` : '/products', {
+      method: isEdit ? 'PATCH' : 'POST',
+      body: JSON.stringify({
+        name: document.getElementById('product-name').value.trim(),
+        sku: document.getElementById('product-sku').value.trim() || null,
+        price: Number(document.getElementById('product-price').value),
+        stock: Number(document.getElementById('product-stock').value || 0),
+      }),
+    });
+    resetFormEdit('product', 'product-form', 'Salvar produto');
+    document.getElementById('product-form-wrap').classList.add('hidden');
+    await loadProducts();
+    setAppMsg(isEdit ? 'Produto atualizado com sucesso.' : 'Produto salvo com sucesso.');
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+
+// Atualiza tabelas imediatamente
+renderClients();
+renderServices();
+renderProducts();
+// --- CONTROLE DE ACESSO POR PERFIL (RBAC NO FRONTEND) ---
+function applyRolePermissions(userRole) {
+  const role = (userRole || 'owner').toLowerCase();
+  const isManager = ['owner', 'admin', 'manager'].includes(role);
+
+  // Esconde Fechamento Mensal e cards financeiros gerais de quem é apenas Profissional
+  const dashMonthPanel = document.getElementById('dash-month-filter')?.closest('.panel');
+  if (dashMonthPanel) dashMonthPanel.classList.toggle('hidden', !isManager);
+
+  const sumInCard = document.getElementById('sum-in')?.closest('.card');
+  const sumOutCard = document.getElementById('sum-out')?.closest('.card');
+  const sumBalCard = document.getElementById('sum-balance')?.closest('.card');
+  [sumInCard, sumOutCard, sumBalCard].forEach((el) => {
+    if (el) el.classList.toggle('hidden', !isManager);
+  });
+
+  // Esconde gestão de Equipe e edição de dados da Empresa de quem é apenas Profissional
+  const teamPanel = document.getElementById('team-form')?.closest('.panel');
+  if (teamPanel) teamPanel.classList.toggle('hidden', !['owner', 'admin'].includes(role));
+
+  const compSaveBtn = document.querySelector('#company-form button[type="submit"]');
+  if (compSaveBtn) compSaveBtn.classList.toggle('hidden', !['owner', 'admin'].includes(role));
+}
+
+async function syncCurrentUserRole() {
+  try {
+    const me = await api('/auth/me');
+    const role = me?.user?.role || me?.role || me?.membership?.role || 'owner';
+    state.userRole = role;
+    applyRolePermissions(role);
+  } catch (_) {}
+}
+
+// Re-aplica sempre que abrir o app
+const _rbacOrigShowApp = showApp;
+showApp = function () {
+  _rbacOrigShowApp();
+  syncCurrentUserRole();
+};
+
+if (state.token && state.tenantId) syncCurrentUserRole();
+// --- ROTINA DE TRABALHO, INTERVALO 30 MIN E EXCEÇÕES/FERIADOS ---
+function renderExceptions(list) {
+  const tbody = document.getElementById('exceptions-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = (list && list.length)
+    ? list.map((ex) => `
+        <tr>
+          <td><strong>${ex.date}</strong></td>
+          <td>${ex.is_closed ? '<span class="badge badge-out">Fechado</span>' : `<span class="badge badge-in">${ex.start_time} às ${ex.end_time}</span>`}</td>
+          <td>${ex.reason || '-'}</td>
+          <td class="col-action"><button type="button" class="btn-danger-sm" onclick="removeItem('/schedule-exceptions/${ex.id}', loadCompanyProfile, 'Exceção removida.')">Excluir</button></td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="4" class="empty-row">Nenhum feriado ou horário especial cadastrado.</td></tr>';
+}
+
+const _routineOrigLoadCompany = loadCompanyProfile;
+loadCompanyProfile = async function () {
+  try {
+    const res = await api('/company-profile');
+    state.companyProfile = res.data || null;
+    if (state.companyProfile) {
+      document.getElementById('comp-name').value = state.companyProfile.name || '';
+      document.getElementById('comp-doc').value = state.companyProfile.document || '';
+      document.getElementById('comp-phone').value = state.companyProfile.phone || '';
+      document.getElementById('comp-email').value = state.companyProfile.email || '';
+      document.getElementById('comp-address').value = state.companyProfile.address || '';
+      if (state.companyProfile.logo_data) {
+        document.getElementById('comp-logo-preview').src = state.companyProfile.logo_data;
+      }
+      if (document.getElementById('work-start')) {
+        document.getElementById('work-start').value = state.companyProfile.work_start || '09:00';
+        document.getElementById('work-end').value = state.companyProfile.work_end || '21:00';
+        document.getElementById('slot-interval').value = String(state.companyProfile.slot_interval || 30);
+        const days = (state.companyProfile.work_days || '1,2,3,4,5,6').split(',');
+        document.querySelectorAll('.work-day-cb').forEach((cb) => {
+          cb.checked = days.includes(cb.value);
+        });
+      }
+    }
+    renderExceptions(res.exceptions || []);
+    if (typeof syncTopbarAvatar === 'function') syncTopbarAvatar();
+  } catch (_) {}
+};
+
+const routineForm = document.getElementById('schedule-routine-form');
+if (routineForm) {
+  routineForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const checkedDays = Array.from(document.querySelectorAll('.work-day-cb:checked')).map((cb) => cb.value).join(',');
+    try {
+      await api('/company-profile', {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: document.getElementById('comp-name').value.trim() || state.companyProfile?.name || 'Minha Empresa',
+          work_start: document.getElementById('work-start').value,
+          work_end: document.getElementById('work-end').value,
+          slot_interval: Number(document.getElementById('slot-interval').value),
+          work_days: checkedDays,
+        }),
+      });
+      await loadCompanyProfile();
+      setAppMsg('Rotina de trabalho salva com sucesso!');
+    } catch (err) {
+      setAppMsg(err.message, true);
+    }
+  };
+}
+
+const excForm = document.getElementById('exception-form');
+if (excForm) {
+  excForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/schedule-exceptions', {
+        method: 'POST',
+        body: JSON.stringify({
+          date: document.getElementById('exc-date').value,
+          is_closed: document.getElementById('exc-closed').value === '1',
+          start_time: document.getElementById('exc-start').value,
+          end_time: document.getElementById('exc-end').value,
+          reason: document.getElementById('exc-reason').value.trim() || null,
+        }),
+      });
+      e.target.reset();
+      await loadCompanyProfile();
+      setAppMsg('Data especial / feriado salvo!');
+    } catch (err) {
+      setAppMsg(err.message, true);
+    }
+  };
+}
+
+// Bloqueia data/hora no passado também no agendamento interno
+const apptInput = document.getElementById('appt-start');
+if (apptInput) {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  apptInput.min = now.toISOString().slice(0, 16);
 }

@@ -11,5 +11,13 @@ class CompanyProfile extends Model
 
     protected $fillable = [
         'tenant_id', 'name', 'document', 'phone', 'email', 'address', 'logo_data',
+        'work_start', 'work_end', 'slot_interval', 'work_days',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'slot_interval' => 'integer',
+        ];
+    }
 }
