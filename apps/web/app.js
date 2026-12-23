@@ -1709,3 +1709,78 @@ if (apptInput) {
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
   apptInput.min = now.toISOString().slice(0, 16);
 }
+
+// --- AGENDA DE ALTO DESEMPENHO (VERSÃO SEGURA) ---
+function apptStatusBadgeSafe(st) {
+  const map = {
+    scheduled: { label: 'Agendado', cls: '' },
+    confirmed: { label: 'Confirmado', cls: 'badge-in' },
+    completed: { label: 'Concluído', cls: 'badge-in' },
+    cancelled: { label: 'Cancelado (Livre)', cls: 'badge-out' },
+  };
+  const info = map[st] || { label: st || 'Agendado', cls: '' };
+  return `<span class="badge ${info.cls}">${info.label}</span>`;
+}
+
+window.updateApptStatus = async (id, status) => {
+  try {
+    const res = await api(`/appointments/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    if (typeof loadAppointments === 'function') await loadAppointments();
+    if (typeof setAppMsg === 'function') setAppMsg(res.message || 'Status atualizado.');
+  } catch (err) {
+    if (typeof setAppMsg === 'function') setAppMsg(err.message, true);
+  }
+};
+
+window.openApptWhatsapp = (phone, name, startsAt, serviceName) => {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (!digits) return setAppMsg('Este cliente não possui telefone cadastrado.', true);
+  const full = digits.length <= 11 ? `55${digits}` : digits;
+  const dt = startsAt ? new Date(startsAt).toLocaleString('pt-BR') : '';
+  const msg = encodeURIComponent(`Olá ${name || ''}! Passando para confirmar seu agendamento de ${serviceName || 'serviço'} em ${dt}.`);
+  window.open(`https://wa.me/${full}?text=${msg}`, '_blank');
+};
+
+renderAppointments = function () {
+  const tbody = document.getElementById('appointments-tbody');
+  if (!tbody) return;
+  const q = (document.getElementById('search-appointments')?.value || '').toLowerCase();
+  const list = state.appointments || [];
+  const rows = list.filter((a) => {
+    const txt = `${a.client?.name || ''} ${a.service?.name || ''} ${a.status || ''}`.toLowerCase();
+    return txt.includes(q);
+  });
+
+  const badge = document.getElementById('badge-appointments');
+  if (badge) badge.textContent = list.length;
+
+  tbody.innerHTML = rows.length
+    ? rows.map((a) => {
+        const dt = a.starts_at ? new Date(a.starts_at).toLocaleString('pt-BR') : '-';
+        const cName = a.client?.name || '-';
+        const cPhone = a.client?.phone || '';
+        const sName = a.service?.name || '-';
+        const isCancelled = a.status === 'cancelled';
+        return `
+          <tr style="${isCancelled ? 'opacity:0.65;' : ''}">
+            <td><strong>${cName}</strong></td>
+            <td>${sName}</td>
+            <td>${dt}</td>
+            <td>${apptStatusBadgeSafe(a.status)}</td>
+            <td class="col-action" style="white-space:nowrap;">
+              ${cPhone ? `<button type="button" class="btn-ghost" style="padding:4px 8px;font-size:0.78rem;" onclick="openApptWhatsapp('${cPhone}','${cName.replace(/'/g, '')}','${a.starts_at}','${sName.replace(/'/g, '')}')">WhatsApp</button>` : ''}
+              ${!isCancelled && a.status !== 'completed' ? `<button type="button" class="btn-ghost" style="padding:4px 8px;font-size:0.78rem;" onclick="updateApptStatus('${a.id}','completed')">Concluir</button>` : ''}
+              ${!isCancelled ? `<button type="button" class="btn-danger-sm" style="padding:4px 8px;font-size:0.78rem;" onclick="updateApptStatus('${a.id}','cancelled')">Cancelar</button>` : `<button type="button" class="btn-ghost" style="padding:4px 8px;font-size:0.78rem;" onclick="updateApptStatus('${a.id}','scheduled')">Reativar</button>`}
+            </td>
+          </tr>
+        `;
+      }).join('')
+    : '<tr><td colspan="5" class="empty-row">Nenhum agendamento encontrado.</td></tr>';
+};
+
+if (typeof state !== 'undefined' && state.token && state.tenantId && typeof loadAppointments === 'function') {
+  loadAppointments();
+}
