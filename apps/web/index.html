@@ -6,6 +6,8 @@
   <title>AinReis Management</title>
   <link rel="icon" href="assets/favicon.png" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
 </head>
 <body>
   <div id="auth-view" class="auth-container">
@@ -214,8 +216,36 @@
           <h2>Produtos <span id="badge-products" class="count-badge">0</span></h2>
         </div>
         <div class="toolbar">
-          <button type="button" class="btn-fab" data-toggle="product-form-wrap">+ Novo</button>
+          <button type="button" class="btn-fab" id="btn-stock-in" style="background:#0284c7;padding:10px 16px;" title="Entrada de Estoque">+ Entrada</button>
+          <button type="button" class="btn-danger-sm" id="btn-stock-out" style="min-height:42px;border-radius:999px;padding:10px 16px;" title="Saída de Estoque">- Saída</button>
+          <button type="button" class="btn-ghost" data-toggle="product-form-wrap">+ Cadastrar produto</button>
           <input type="search" id="search-products" class="search-input" placeholder="Buscar produto ou código/SKU..." />
+        </div>
+                <div id="stock-subtabs" style="display:flex;gap:16px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+          <button type="button" class="nav-btn active" id="tab-stock-products" style="border-radius:0;border:none;border-bottom:2px solid var(--accent);background:transparent;color:var(--text);padding:8px 4px;">Estoque por produto</button>
+          <button type="button" class="nav-btn" id="tab-stock-history" style="border-radius:0;border:none;border-bottom:2px solid transparent;background:transparent;color:var(--muted);padding:8px 4px;">Movimentações</button>
+        </div>
+
+        <div id="stock-quick-panel" class="panel hidden" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <strong id="stock-quick-title">Entrada de Estoque</strong>
+            <button type="button" class="btn-ghost" id="btn-close-stock-quick" style="padding:4px 10px;">Fechar</button>
+          </div>
+          <form id="stock-quick-form" class="grid-form">
+            <select id="sq-product" required><option value="">Selecione o produto *</option></select>
+            <input type="number" id="sq-qty" min="1" step="1" required placeholder="Quantidade *" />
+            <select id="sq-reason">
+              <option value="Compra">Compra</option>
+              <option value="Ajuste de Estoque">Ajuste de Estoque</option>
+              <option value="Devolução do Cliente">Devolução do Cliente</option>
+              <option value="Perda / Avaria">Perda / Avaria</option>
+              <option value="Uso Interno">Uso Interno</option>
+            </select>
+            <input type="text" id="sq-note" placeholder="Observação (opcional)" />
+            <div class="form-actions">
+              <button type="submit" class="btn-primary" id="sq-submit-btn">Confirmar Entrada</button>
+            </div>
+          </form>
         </div>
         <div id="product-form-wrap" class="panel hidden">
           <form id="product-form" class="grid-form">
@@ -622,5 +652,10 @@
 
   <script src="config.js"></script>
   <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
 </body>
 </html>

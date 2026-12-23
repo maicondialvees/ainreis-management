@@ -1784,3 +1784,146 @@ renderAppointments = function () {
 if (typeof state !== 'undefined' && state.token && state.tenantId && typeof loadAppointments === 'function') {
   loadAppointments();
 }
+// --- ESTOQUE INTUITIVO: ENTRADA/SAÍDA RÁPIDA + HISTÓRICO DE MOVIMENTAÇÕES ---
+let stockMoveType = 'in';
+
+function stockHistKey() {
+  return `ainreis_stock_hist_${state.tenantId || 'default'}`;
+}
+
+function getStockHistory() {
+  try {
+    return JSON.parse(localStorage.getItem(stockHistKey()) || '[]');
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveStockMove(move) {
+  const list = getStockHistory();
+  list.unshift(move);
+  localStorage.setItem(stockHistKey(), JSON.stringify(list.slice(0, 200)));
+}
+
+function syncStockProductSelect() {
+  const sel = document.getElementById('sq-product');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">Selecione o produto *</option>' +
+    (state.products || []).map((p) => `<option value="${p.id}">${p.name} (Atual: ${p.stock} un.)</option>`).join('');
+}
+
+function renderStockHistory() {
+  const tbody = document.getElementById('stock-history-tbody');
+  if (!tbody) return;
+  const rows = getStockHistory();
+  tbody.innerHTML = rows.length
+    ? rows.map((r) => `
+        <tr>
+          <td><span class="badge ${r.type === 'in' ? 'badge-in' : 'badge-out'}">${r.type === 'in' ? '+ Entrada' : '- Saída'}</span></td>
+          <td>${new Date(r.at).toLocaleString('pt-BR')}</td>
+          <td><strong>${r.productName}</strong></td>
+          <td><strong>${r.type === 'in' ? '+' : '-'}${r.qty} un.</strong></td>
+          <td>${r.reason}</td>
+          <td>${r.note || '-'}</td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="6" class="empty-row">Nenhuma movimentação registrada ainda.</td></tr>';
+}
+
+function openStockQuick(type) {
+  stockMoveType = type;
+  syncStockProductSelect();
+  document.getElementById('stock-quick-panel').classList.remove('hidden');
+  document.getElementById('stock-quick-title').textContent = type === 'in' ? '+ Entrada de Estoque' : '- Saída de Estoque';
+  const btn = document.getElementById('sq-submit-btn');
+  btn.textContent = type === 'in' ? 'Confirmar Entrada' : 'Confirmar Saída';
+  btn.style.background = type === 'in' ? '#0284c7' : '#b91c1c';
+}
+
+const btnStockIn = document.getElementById('btn-stock-in');
+const btnStockOut = document.getElementById('btn-stock-out');
+const btnCloseSq = document.getElementById('btn-close-stock-quick');
+if (btnStockIn) btnStockIn.onclick = () => openStockQuick('in');
+if (btnStockOut) btnStockOut.onclick = () => openStockQuick('out');
+if (btnCloseSq) btnCloseSq.onclick = () => document.getElementById('stock-quick-panel').classList.add('hidden');
+
+// Sub-abas: Estoque por produto vs Movimentações
+const tabStockProd = document.getElementById('tab-stock-products');
+const tabStockHist = document.getElementById('tab-stock-history');
+if (tabStockProd && tabStockHist) {
+  const prodWrap = document.getElementById('products-tbody')?.closest('.table-wrap');
+  const histWrap = document.getElementById('stock-history-wrap');
+
+  tabStockProd.onclick = () => {
+    tabStockProd.style.borderBottomColor = 'var(--accent)';
+    tabStockProd.style.color = 'var(--text)';
+    tabStockHist.style.borderBottomColor = 'transparent';
+    tabStockHist.style.color = 'var(--muted)';
+    if (prodWrap) prodWrap.classList.remove('hidden');
+    if (histWrap) histWrap.classList.add('hidden');
+  };
+
+  tabStockHist.onclick = () => {
+    tabStockHist.style.borderBottomColor = 'var(--accent)';
+    tabStockHist.style.color = 'var(--text)';
+    tabStockProd.style.borderBottomColor = 'transparent';
+    tabStockProd.style.color = 'var(--muted)';
+    if (prodWrap) prodWrap.classList.add('hidden');
+    if (histWrap) histWrap.classList.remove('hidden');
+    renderStockHistory();
+  };
+}
+
+// Submit da Entrada / Saída rápida
+const sqForm = document.getElementById('stock-quick-form');
+if (sqForm) {
+  sqForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const productId = document.getElementById('sq-product').value;
+    const qty = Number(document.getElementById('sq-qty').value || 0);
+    const reason = document.getElementById('sq-reason').value;
+    const note = document.getElementById('sq-note').value.trim();
+
+    const prod = (state.products || []).find((p) => p.id === productId);
+    if (!prod || qty <= 0) return setAppMsg('Selecione um produto e uma quantidade válida.', true);
+
+    const newStock = stockMoveType === 'in'
+      ? Number(prod.stock || 0) + qty
+      : Math.max(0, Number(prod.stock || 0) - qty);
+
+    try {
+      await api(`/products/${prod.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ stock: newStock }),
+      });
+      saveStockMove({
+        type: stockMoveType,
+        at: new Date().toISOString(),
+        productName: prod.name,
+        qty,
+        reason,
+        note,
+      });
+      e.target.reset();
+      document.getElementById('stock-quick-panel').classList.add('hidden');
+      await loadProducts();
+      renderStockHistory();
+      setAppMsg(`Estoque atualizado! ${prod.name}: ${newStock} un.`);
+    } catch (err) {
+      setAppMsg(err.message, true);
+    }
+  };
+}
+// --- FORCAR TELA DE LOGIN AO ABRIR PELO ATALHO (?login=1) ---
+const forceLoginParam = new URLSearchParams(window.location.search).get('login');
+if (forceLoginParam === '1') {
+  if (typeof clearSession === 'function') {
+    clearSession();
+  } else {
+    localStorage.removeItem('ainreis_token');
+    localStorage.removeItem('ainreis_tenant_id');
+    localStorage.clear();
+  }
+  window.history.replaceState({}, document.title, window.location.pathname);
+  if (typeof showAuth === 'function') showAuth();
+}
