@@ -1,0 +1,9 @@
+/vendor/
+/apps/api/vendor/
+/apps/api/.env
+/apps/api/storage/*.key
+/apps/api/storage/logs/*.log
+/node_modules/
+/.idea/
+/.vscode/
+*.DS_Store
