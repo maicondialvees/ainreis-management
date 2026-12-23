@@ -3,38 +3,35 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\Appointment;
-use App\Models\Client;
+use App\Models\CashRegister;
+use App\Models\Product;
 use App\Models\Transaction;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class TransactionController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(): JsonResponse
     {
         $tenantId = app('current_tenant_id');
-        $type = $request->query('type');
-        $date = $request->query('date');
 
-        $query = Transaction::query()
-            ->with(['client:id,name', 'appointment:id,starts_at,status'])
+        $transactions = Transaction::query()
+            ->with('product:id,name,sku')
             ->where('tenant_id', $tenantId)
-            ->when($type, fn ($q) => $q->where('type', $type))
-            ->when($date, fn ($q) => $q->whereDate('created_at', $date));
+            ->orderByDesc('created_at')
+            ->get();
 
-        $transactions = (clone $query)->latest()->get();
-
-        $totalIn = (float) (clone $query)->where('type', 'in')->where('status', 'paid')->sum('amount');
-        $totalOut = (float) (clone $query)->where('type', 'out')->where('status', 'paid')->sum('amount');
+        $totalIn = (float) $transactions->where('type', 'in')->sum('amount');
+        $totalOut = (float) $transactions->where('type', 'out')->sum('amount');
 
         return response()->json([
-            'summary' => [
-                'total_in' => round($totalIn, 2),
-                'total_out' => round($totalOut, 2),
-                'balance' => round($totalIn - $totalOut, 2),
-            ],
             'data' => $transactions,
+            'summary' => [
+                'total_in' => $totalIn,
+                'total_out' => $totalOut,
+                'balance' => $totalIn - $totalOut,
+            ],
         ]);
     }
 
@@ -43,43 +40,66 @@ class TransactionController extends Controller
         $tenantId = app('current_tenant_id');
 
         $data = $request->validate([
-            'client_id' => ['nullable', 'uuid'],
-            'appointment_id' => ['nullable', 'uuid'],
             'type' => ['required', 'in:in,out'],
-            'category' => ['sometimes', 'string', 'max:60'],
             'description' => ['required', 'string', 'max:200'],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'payment_method' => ['sometimes', 'in:pix,cash,card,transfer'],
-            'status' => ['sometimes', 'in:paid,pending,canceled'],
+            'payment_method' => ['required', 'string', 'max:30'],
+            'category' => ['nullable', 'string', 'max:60'],
+            'product_id' => ['nullable', 'uuid'],
+            'quantity' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        if (! empty($data['client_id'])) {
-            Client::query()->where('tenant_id', $tenantId)->findOrFail($data['client_id']);
+        $openRegister = CashRegister::query()
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'open')
+            ->latest('opened_at')
+            ->first();
+
+        if (!$openRegister) {
+            return response()->json([
+                'message' => 'Abra o caixa antes de registrar lançamentos.',
+            ], 422);
         }
 
-        if (! empty($data['appointment_id'])) {
-            Appointment::query()->where('tenant_id', $tenantId)->findOrFail($data['appointment_id']);
-        }
+        $tx = DB::transaction(function () use ($data, $tenantId, $openRegister, $request) {
+            $productId = $data['product_id'] ?? null;
+            $qty = (int) ($data['quantity'] ?? 1);
 
-        $status = $data['status'] ?? 'paid';
+            if ($productId) {
+                $product = Product::query()
+                    ->where('tenant_id', $tenantId)
+                    ->lockForUpdate()
+                    ->findOrFail($productId);
 
-        $transaction = Transaction::create([
-            'tenant_id' => $tenantId,
-            'client_id' => $data['client_id'] ?? null,
-            'appointment_id' => $data['appointment_id'] ?? null,
-            'user_id' => $request->user()?->id,
-            'type' => $data['type'],
-            'category' => $data['category'] ?? 'service',
-            'description' => $data['description'],
-            'amount' => $data['amount'],
-            'payment_method' => $data['payment_method'] ?? 'pix',
-            'status' => $status,
-            'paid_at' => $status === 'paid' ? now() : null,
-        ]);
+                if ($data['type'] === 'in') {
+                    if ($product->stock < $qty) {
+                        abort(response()->json([
+                            'message' => "Estoque insuficiente para {$product->name}. Disponível: {$product->stock}.",
+                        ], 422));
+                    }
+                    $product->decrement('stock', $qty);
+                }
+            }
+
+            return Transaction::create([
+                'tenant_id' => $tenantId,
+                'cash_register_id' => $openRegister->id,
+                'product_id' => $productId,
+                'quantity' => $productId ? $qty : null,
+                'user_id' => $request->user()?->id,
+                'type' => $data['type'],
+                'category' => $data['category'] ?? ($productId ? 'product' : 'service'),
+                'description' => $data['description'],
+                'amount' => $data['amount'],
+                'payment_method' => $data['payment_method'],
+                'status' => 'paid',
+                'paid_at' => now(),
+            ]);
+        });
 
         return response()->json([
-            'message' => 'Lancamento registado com sucesso.',
-            'data' => $transaction,
+            'message' => 'Lançamento registrado com sucesso.',
+            'data' => $tx->load('product:id,name,sku'),
         ], 201);
     }
 }

@@ -14,6 +14,9 @@ class Transaction extends Model
         'tenant_id',
         'client_id',
         'appointment_id',
+        'cash_register_id',
+        'product_id',
+        'quantity',
         'user_id',
         'type',
         'category',
@@ -28,22 +31,13 @@ class Transaction extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'quantity' => 'integer',
             'paid_at' => 'datetime',
         ];
     }
 
-    public function client(): BelongsTo
+    public function product(): BelongsTo
     {
-        return $this->belongsTo(Client::class);
-    }
-
-    public function appointment(): BelongsTo
-    {
-        return $this->belongsTo(Appointment::class);
-    }
-
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Product::class);
     }
 }

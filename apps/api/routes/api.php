@@ -2,7 +2,10 @@
 
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\AuthOnboardingController;
+use App\Http\Controllers\Api\V1\CashRegisterController;
 use App\Http\Controllers\Api\V1\ClientController;
+use App\Http\Controllers\Api\V1\CompanyProfileController;
+use App\Http\Controllers\Api\V1\ServiceOrderController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\TeamModuleController;
@@ -65,6 +68,18 @@ Route::prefix('v1')->group(function () {
         Route::post('/appointments', [AppointmentController::class, 'store']);
         Route::patch('/appointments/{id}/status', [AppointmentController::class, 'updateStatus']);
 
+        Route::get('/cash-registers/current', [CashRegisterController::class, 'current']);
+        Route::post('/cash-registers/open', [CashRegisterController::class, 'open']);
+        Route::post('/cash-registers/move', [CashRegisterController::class, 'move']);
+        Route::post('/cash-registers/close', [CashRegisterController::class, 'close']);
+
         Route::post('/transactions', [TransactionController::class, 'store']);
+
+        Route::get('/company-profile', [CompanyProfileController::class, 'show']);
+        Route::put('/company-profile', [CompanyProfileController::class, 'update']);
+
+        Route::get('/service-orders', [ServiceOrderController::class, 'index']);
+        Route::post('/service-orders', [ServiceOrderController::class, 'store']);
+        Route::delete('/service-orders/{id}', [ServiceOrderController::class, 'destroy']);
     });
 });

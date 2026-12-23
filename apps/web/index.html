@@ -66,7 +66,10 @@
         <img src="assets/logo-horizontal.png" alt="AinReis Management" class="topbar-logo" />
         <span class="topbar-tagline">Um novo conceito em sistemas</span>
       </div>
-      <button id="btn-logout" class="btn-ghost" type="button">Sair</button>
+      <button id="btn-profile-menu" class="profile-avatar-btn" type="button" title="Perfil da Empresa">
+        <img id="topbar-avatar-img" class="topbar-avatar-img hidden" alt="Perfil" />
+        <span id="topbar-avatar-initials" class="topbar-avatar-initials">AR</span>
+      </button>
     </header>
 
     <nav class="nav-tabs">
@@ -76,80 +79,413 @@
       <button class="nav-btn" data-section="products" type="button">Produtos</button>
       <button class="nav-btn" data-section="appointments" type="button">Agenda</button>
       <button class="nav-btn" data-section="transactions" type="button">Caixa</button>
+      <button class="nav-btn" data-section="orders" type="button">Ordem de Serviço</button>
+      
     </nav>
 
     <main class="content">
-      <p id="app-msg" class="msg" style="margin-bottom:12px;"></p>
+      <p id="app-msg" class="toast hidden"></p>
 
+      <!-- RESUMO -->
       <section id="sec-dashboard" class="section">
+        <div class="sec-head">
+          <h2>Visão Geral</h2>
+          <span class="meta">Resumo financeiro do seu negócio</span>
+        </div>
         <div class="cards">
-          <div class="card"><span>Entradas</span><strong id="sum-in">R$ 0,00</strong></div>
-          <div class="card"><span>Saídas</span><strong id="sum-out">R$ 0,00</strong></div>
-          <div class="card highlight"><span>Saldo</span><strong id="sum-balance">R$ 0,00</strong></div>
+          <div class="card"><span>Entradas</span><strong id="sum-in" class="text-green">R$ 0,00</strong></div>
+          <div class="card"><span>Saídas</span><strong id="sum-out" class="text-red">R$ 0,00</strong></div>
+          <div class="card highlight"><span>Saldo Atual</span><strong id="sum-balance">R$ 0,00</strong></div>
+          <div class="card"><span>Clientes</span><strong id="count-clients">0</strong></div>
+          <div class="card"><span>Produtos</span><strong id="count-products">0</strong></div>
+          <div class="card"><span>Agendamentos</span><strong id="count-appts">0</strong></div>
         </div>
       </section>
 
+      <!-- CLIENTES -->
       <section id="sec-clients" class="section hidden">
-        <form id="client-form" class="inline-form">
-          <input type="text" id="client-name" required placeholder="Nome do cliente" />
-          <input type="text" id="client-document" placeholder="CPF" />
-          <input type="email" id="client-email" placeholder="E-mail" />
-          <input type="text" id="client-phone" placeholder="Telefone" />
-          <input type="date" id="client-birth-date" placeholder="Data de nascimento" />
-          <input type="text" id="client-address" placeholder="Endereço" />
-          <button type="submit" class="btn-primary">Adicionar</button>
-        </form>
-        <ul id="clients-list" class="list"></ul>
+        <div class="sec-head">
+          <h2>Clientes <span id="badge-clients" class="count-badge">0</span></h2>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn-fab" data-toggle="client-form-wrap">+ Novo</button>
+          <input type="search" id="search-clients" class="search-input" placeholder="Buscar por nome, CPF, e-mail ou telefone..." />
+        </div>
+        <div id="client-form-wrap" class="panel hidden">
+          <form id="client-form" class="grid-form">
+            <input type="text" id="client-name" required placeholder="Nome completo *" />
+            <input type="text" id="client-document" placeholder="CPF" />
+            <input type="email" id="client-email" placeholder="E-mail" />
+            <input type="text" id="client-phone" placeholder="Telefone / WhatsApp" />
+            <input type="date" id="client-birth-date" />
+            <input type="text" id="client-address" placeholder="Endereço" />
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">Salvar cliente</button>
+              <button type="button" class="btn-ghost" data-close="client-form-wrap">Cancelar</button>
+            </div>
+          </form>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>CPF</th>
+                <th>Telefone</th>
+                <th>E-mail</th>
+                <th>Nascimento</th>
+                <th>Endereço</th>
+                <th class="col-action">Ação</th>
+              </tr>
+            </thead>
+            <tbody id="clients-tbody"></tbody>
+          </table>
+        </div>
       </section>
 
+      <!-- SERVIÇOS -->
       <section id="sec-services" class="section hidden">
-        <form id="service-form" class="inline-form">
-          <input type="text" id="service-name" required placeholder="Nome do serviço" />
-          <input type="number" id="service-duration" value="30" min="5" placeholder="Min" />
-          <input type="number" id="service-price" step="0.01" min="0" required placeholder="Preço" />
-          <button type="submit" class="btn-primary">Adicionar</button>
-        </form>
-        <ul id="services-list" class="list"></ul>
+        <div class="sec-head">
+          <h2>Serviços <span id="badge-services" class="count-badge">0</span></h2>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn-fab" data-toggle="service-form-wrap">+ Novo</button>
+          <input type="search" id="search-services" class="search-input" placeholder="Buscar serviço..." />
+        </div>
+        <div id="service-form-wrap" class="panel hidden">
+          <form id="service-form" class="grid-form">
+            <input type="text" id="service-name" required placeholder="Nome do serviço *" />
+            <input type="number" id="service-duration" value="30" min="5" placeholder="Duração (min)" />
+            <input type="number" id="service-price" step="0.01" min="0" required placeholder="Preço (R$) *" />
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">Salvar serviço</button>
+              <button type="button" class="btn-ghost" data-close="service-form-wrap">Cancelar</button>
+            </div>
+          </form>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Serviço</th>
+                <th>Duração</th>
+                <th>Preço</th>
+                <th class="col-action">Ação</th>
+              </tr>
+            </thead>
+            <tbody id="services-tbody"></tbody>
+          </table>
+        </div>
       </section>
 
+      <!-- PRODUTOS -->
       <section id="sec-products" class="section hidden">
-        <form id="product-form" class="inline-form">
-          <input type="text" id="product-name" required placeholder="Nome do produto" />
-          <input type="text" id="product-sku" placeholder="Código / SKU" />
-          <input type="number" id="product-price" step="0.01" min="0" required placeholder="Preço" />
-          <input type="number" id="product-stock" min="0" value="0" placeholder="Estoque" />
-          <button type="submit" class="btn-primary">Adicionar</button>
-        </form>
-        <ul id="products-list" class="list"></ul>
+        <div class="sec-head">
+          <h2>Produtos <span id="badge-products" class="count-badge">0</span></h2>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn-fab" data-toggle="product-form-wrap">+ Novo</button>
+          <input type="search" id="search-products" class="search-input" placeholder="Buscar produto ou código/SKU..." />
+        </div>
+        <div id="product-form-wrap" class="panel hidden">
+          <form id="product-form" class="grid-form">
+            <input type="text" id="product-name" required placeholder="Nome do produto *" />
+            <input type="text" id="product-sku" placeholder="Código / SKU" />
+            <input type="number" id="product-price" step="0.01" min="0" required placeholder="Preço (R$) *" />
+            <input type="number" id="product-stock" min="0" value="0" placeholder="Estoque atual" />
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">Salvar produto</button>
+              <button type="button" class="btn-ghost" data-close="product-form-wrap">Cancelar</button>
+            </div>
+          </form>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Produto</th>
+                <th>Código / SKU</th>
+                <th>Preço</th>
+                <th>Estoque</th>
+                <th class="col-action">Ação</th>
+              </tr>
+            </thead>
+            <tbody id="products-tbody"></tbody>
+          </table>
+        </div>
       </section>
 
+      <!-- AGENDA -->
       <section id="sec-appointments" class="section hidden">
-        <form id="appt-form" class="inline-form">
-          <select id="appt-client" required></select>
-          <select id="appt-service" required></select>
-          <input type="datetime-local" id="appt-start" required />
-          <button type="submit" class="btn-primary">Agendar</button>
-        </form>
-        <ul id="appointments-list" class="list"></ul>
+        <div class="sec-head">
+          <h2>Agenda <span id="badge-appts" class="count-badge">0</span></h2>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn-fab" data-toggle="appt-form-wrap">+ Novo</button>
+          <input type="search" id="search-appts" class="search-input" placeholder="Buscar por cliente ou serviço..." />
+        </div>
+        <div id="appt-form-wrap" class="panel hidden">
+          <form id="appt-form" class="grid-form">
+            <select id="appt-client" required></select>
+            <select id="appt-service" required></select>
+            <input type="datetime-local" id="appt-start" required />
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">Agendar</button>
+              <button type="button" class="btn-ghost" data-close="appt-form-wrap">Cancelar</button>
+            </div>
+          </form>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Serviço</th>
+                <th>Data / Hora</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="appointments-tbody"></tbody>
+          </table>
+        </div>
       </section>
 
+                  <!-- CAIXA -->
       <section id="sec-transactions" class="section hidden">
-        <form id="tx-form" class="inline-form">
-          <select id="tx-type">
-            <option value="in">Entrada</option>
-            <option value="out">Saída</option>
-          </select>
-          <input type="text" id="tx-desc" required placeholder="Descrição" />
-          <input type="number" id="tx-amount" step="0.01" min="0.01" required placeholder="Valor" />
-          <select id="tx-method">
-            <option value="pix">PIX</option>
-            <option value="cash">Dinheiro</option>
-            <option value="card">Cartão</option>
-            <option value="transfer">Transferência</option>
-          </select>
-          <button type="submit" class="btn-primary">Lançar</button>
-        </form>
-        <ul id="transactions-list" class="list"></ul>
+        <div class="sec-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h2>Caixa <span id="badge-tx" class="count-badge">0</span></h2>
+          <span class="meta">Profissional: <strong id="cash-operator-name">-</strong></span>
+        </div>
+
+        <div id="cash-status-card" class="panel">
+          <div id="cash-closed-view" class="toolbar" style="margin-bottom:0;">
+            <span class="badge badge-out">CAIXA FECHADO</span>
+            <input type="number" id="cash-open-amount" step="0.01" min="0" value="0" placeholder="Fundo de troco (R$)" style="max-width:190px;" />
+            <button type="button" id="btn-open-cash" class="btn-fab">Abrir Caixa</button>
+          </div>
+          <div id="cash-open-view" class="hidden">
+            <div class="toolbar" style="margin-bottom:10px;">
+              <span class="badge badge-in">CAIXA ABERTO</span>
+              <span class="meta">Fundo: <strong id="cash-opening-val">R$ 0,00</strong></span>
+              <span class="meta">Entradas: <strong id="cash-in-val" class="text-green">R$ 0,00</strong></span>
+              <span class="meta">Saídas: <strong id="cash-out-val" class="text-red">R$ 0,00</strong></span>
+              <span class="meta">Esperado: <strong id="cash-expected-val">R$ 0,00</strong></span>
+            </div>
+            <div class="toolbar" style="margin-bottom:10px;">
+              <button type="button" class="btn-ghost" id="btn-show-total">Ver Total</button>
+              <button type="button" class="btn-ghost" id="btn-toggle-supply">+ Adicionar Dinheiro</button>
+              <button type="button" class="btn-ghost" id="btn-toggle-bleed">- Retirar Valores</button>
+              <button type="button" class="btn-fab" data-toggle="tx-form-wrap">+ Vender / Lançar</button>
+            </div>
+            <div id="cash-move-wrap" class="panel hidden" style="margin-bottom:10px;background:#f9fafb;">
+              <form id="cash-move-form" class="grid-form">
+                <input type="hidden" id="move-kind" value="supply" />
+                <strong id="move-title" style="grid-column:1 / -1;font-size:0.9rem;">Adicionar Dinheiro (Suprimento)</strong>
+                <input type="number" id="move-amount" step="0.01" min="0.01" required placeholder="Valor (R$) *" />
+                <input type="text" id="move-desc" placeholder="Motivo / observação" />
+                <div class="form-actions">
+                  <button type="submit" class="btn-primary">Confirmar</button>
+                  <button type="button" class="btn-ghost" data-close="cash-move-wrap">Cancelar</button>
+                </div>
+              </form>
+            </div>
+            <div class="toolbar" style="margin-bottom:0;border-top:1px solid var(--border);padding-top:10px;">
+              <input type="number" id="cash-close-amount" step="0.01" min="0" placeholder="Valor contado (R$)" style="max-width:190px;" />
+              <input type="text" id="cash-close-notes" placeholder="Observações / diferença" style="max-width:260px;" />
+              <button type="button" id="btn-close-cash" class="btn-danger-sm" style="padding:9px 14px;">Fechar Caixa</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="tx-form-wrap" class="panel hidden">
+          <form id="tx-form" class="grid-form">
+            <select id="tx-type">
+              <option value="in">Entrada / Venda</option>
+              <option value="out">Saída / Despesa</option>
+            </select>
+            <select id="tx-product">
+              <option value="">Sem produto (avulso / serviço)</option>
+            </select>
+            <input type="number" id="tx-qty" min="1" value="1" placeholder="Qtd." />
+            <input type="text" id="tx-desc" required placeholder="Descrição *" />
+            <input type="number" id="tx-amount" step="0.01" min="0.01" required placeholder="Valor Total (R$) *" />
+            <select id="tx-method">
+              <option value="pix">PIX</option>
+              <option value="cash">Dinheiro</option>
+              <option value="card">Cartão</option>
+              <option value="transfer">Transferência</option>
+            </select>
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">Registrar</button>
+              <button type="button" class="btn-ghost" data-close="tx-form-wrap">Cancelar</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="toolbar" style="margin-bottom:12px;">
+          <button type="button" class="nav-btn active cash-subtab" data-cashtab="current">Caixa Atual</button>
+          <button type="button" class="nav-btn cash-subtab" data-cashtab="history">Caixas Anteriores</button>
+          <button type="button" class="nav-btn cash-subtab" data-cashtab="methods">Conferir Meio de Pagamento</button>
+          <button type="button" class="nav-btn cash-subtab" data-cashtab="counter">Contador de Dinheiro</button>
+        </div>
+
+        <div id="cashtab-current">
+          <div class="toolbar">
+            <input type="search" id="search-tx" class="search-input" placeholder="Buscar lançamento ou produto..." />
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tipo</th>
+                  <th>Descrição</th>
+                  <th>Produto / Qtd</th>
+                  <th>Meio de Pagamento</th>
+                  <th>Valor</th>
+                </tr>
+              </thead>
+              <tbody id="transactions-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="cashtab-history" class="hidden">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Profissional</th>
+                  <th>Fechado em</th>
+                  <th>Fundo Inicial</th>
+                  <th>Esperado</th>
+                  <th>Contado</th>
+                  <th>Diferença</th>
+                </tr>
+              </thead>
+              <tbody id="cash-history-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="cashtab-methods" class="hidden">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Meio de Pagamento</th>
+                  <th>Entradas</th>
+                  <th>Saídas</th>
+                  <th>Líquido</th>
+                </tr>
+              </thead>
+              <tbody id="cash-methods-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="cashtab-counter" class="hidden">
+          <div class="panel">
+            <div class="grid-form" id="money-counter-grid"></div>
+            <div class="toolbar" style="margin-top:14px;margin-bottom:0;justify-content:space-between;">
+              <strong>Total Contado: <span id="counter-total-val" class="text-green">R$ 0,00</span></strong>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn-ghost" id="btn-counter-clear">Zerar</button>
+                <button type="button" class="btn-primary" id="btn-counter-use">Usar no Fechamento</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ORDEM DE SERVIÇO -->
+      <section id="sec-orders" class="section hidden">
+        <div class="sec-head">
+          <h2>Ordens de Serviço <span id="badge-orders" class="count-badge">0</span></h2>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn-fab" data-toggle="os-form-wrap">+ Nova O.S.</button>
+          <input type="search" id="search-orders" class="search-input" placeholder="Buscar por cliente, equipamento ou técnico..." />
+        </div>
+        <div id="os-form-wrap" class="panel hidden">
+          <form id="os-form" class="grid-form">
+            <select id="os-client-select" style="grid-column:1 / -1;">
+              <option value="">Puxar cliente cadastrado (opcional)...</option>
+            </select>
+            <input type="text" id="os-title" value="Manutenção Corretiva" placeholder="Tipo / Título da O.S." />
+            <input type="text" id="os-client-name" required placeholder="Nome do Cliente *" />
+            <input type="text" id="os-client-doc" placeholder="CPF / CNPJ do Cliente" />
+            <input type="text" id="os-client-phone" placeholder="Telefone do Cliente" />
+            <input type="text" id="os-client-address" placeholder="Endereço do Cliente" />
+            <input type="text" id="os-equip-name" placeholder="Equipamento / Ativo" />
+            <input type="text" id="os-equip-model" placeholder="Modelo (ex: Split / Civic)" />
+            <input type="text" id="os-equip-brand" placeholder="Marca (ex: Samsung / Honda)" />
+            <input type="datetime-local" id="os-date" />
+            <input type="text" id="os-tech" placeholder="Técnico responsável" />
+            <input type="text" id="os-contacts" placeholder="Contatos" />
+            <input type="number" id="os-total" step="0.01" min="0" value="0" placeholder="Total do Serviço (R$)" />
+                        <div style="grid-column:1 / -1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="os-service-select" style="flex:1;min-width:200px;">
+                <option value="">Adicionar serviço cadastrado...</option>
+              </select>
+              <button type="button" id="btn-os-add-service" class="btn-ghost">+ Add Serviço</button>
+
+              <select id="os-product-select" style="flex:1;min-width:200px;">
+                <option value="">Adicionar produto / peça...</option>
+              </select>
+              <input type="number" id="os-product-qty" min="1" value="1" style="width:76px;" title="Qtd" />
+              <button type="button" id="btn-os-add-product" class="btn-ghost">+ Add Peça</button>
+            </div>
+            <textarea id="os-diagnosis" rows="3" placeholder="Diagnóstico atual (um item por linha)" style="grid-column:1 / -1;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;"></textarea>
+            <textarea id="os-solution" rows="3" placeholder="Solução aplicada (um item por linha)" style="grid-column:1 / -1;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;"></textarea>
+            <textarea id="os-parts" rows="2" placeholder="Peças trocadas (uma por linha)" style="grid-column:1 / -1;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;"></textarea>
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">Salvar O.S.</button>
+              <button type="button" class="btn-ghost" data-close="os-form-wrap">Cancelar</button>
+            </div>
+          </form>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Nº</th>
+                <th>Cliente</th>
+                <th>Equipamento</th>
+                <th>Técnico</th>
+                <th>Total</th>
+                <th class="col-action" style="width:170px;">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="orders-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- PERFIL DA EMPRESA -->
+      <section id="sec-company" class="section hidden">
+        <div class="sec-head">
+          <h2>Perfil da Empresa</h2>
+          <span class="meta">Estes dados e a logo sairão automaticamente nas Ordens de Serviço</span>
+        </div>
+        <div class="panel">
+          <form id="company-form" class="grid-form">
+            <input type="text" id="comp-name" required placeholder="Nome / Razão Social *" />
+            <input type="text" id="comp-doc" placeholder="CNPJ / CPF" />
+            <input type="text" id="comp-phone" placeholder="Telefone / WhatsApp" />
+            <input type="email" id="comp-email" placeholder="E-mail da empresa" />
+            <input type="text" id="comp-address" placeholder="Endereço completo" style="grid-column:1 / -1;" />
+            <label style="grid-column:1 / -1;">Logo da Empresa (PNG/JPG — aparece na O.S.)
+              <input type="file" id="comp-logo-file" accept="image/*" />
+            </label>
+            <div style="grid-column:1 / -1;">
+              <img id="comp-logo-preview" src="assets/logo-horizontal.png" alt="Logo da empresa" style="max-height:70px;object-fit:contain;border:1px solid var(--border);border-radius:8px;padding:6px;background:#fff;" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">Salvar dados da empresa</button>
+              <button type="button" id="btn-logout" class="btn-danger-sm" style="min-height:42px;padding:10px 18px;margin-left:auto;">Sair da conta</button>
+            </div>
+          </form>
+        </div>
       </section>
     </main>
   </div>

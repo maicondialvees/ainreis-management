@@ -3,15 +3,29 @@ const API_BASE = 'http://localhost:8000/api/v1';
 const state = {
   token: localStorage.getItem('ainreis_token') || '',
   tenantId: localStorage.getItem('ainreis_tenant_id') || '',
+  clients: [],
+  services: [],
+  products: [],
+  appointments: [],
+  transactions: [],
 };
 
 const fmtMoney = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+const payLabel = (m) => ({ pix: 'PIX', cash: 'Dinheiro', card: 'Cartão', transfer: 'Transferência' }[m] || m);
 
+let toastTimer;
 function setAppMsg(text, isError = false) {
   const el = document.getElementById('app-msg');
   if (!el) return;
+  if (!text) {
+    el.classList.add('hidden');
+    return;
+  }
   el.textContent = text;
-  el.style.color = isError ? '#b91c1c' : '#15803d';
+  el.className = isError ? 'toast error' : 'toast';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 4500);
 }
 
 async function api(path, options = {}) {
@@ -49,7 +63,6 @@ function clearSession() {
 function showApp() {
   document.getElementById('auth-view').classList.add('hidden');
   document.getElementById('app-view').classList.remove('hidden');
-  setAppMsg('');
   loadAll();
 }
 
@@ -58,6 +71,7 @@ function showAuth() {
   document.getElementById('auth-view').classList.remove('hidden');
 }
 
+// Toggle ver senha
 document.querySelectorAll('.toggle-pass').forEach((btn) => {
   btn.addEventListener('click', () => {
     const input = document.getElementById(btn.dataset.target);
@@ -67,6 +81,15 @@ document.querySelectorAll('.toggle-pass').forEach((btn) => {
   });
 });
 
+// Toggle painéis + Novo
+document.querySelectorAll('[data-toggle]').forEach((btn) => {
+  btn.onclick = () => document.getElementById(btn.dataset.toggle).classList.toggle('hidden');
+});
+document.querySelectorAll('[data-close]').forEach((btn) => {
+  btn.onclick = () => document.getElementById(btn.dataset.close).classList.add('hidden');
+});
+
+// Auth tabs
 const tabLogin = document.getElementById('tab-login');
 const tabRegister = document.getElementById('tab-register');
 const loginForm = document.getElementById('login-form');
@@ -140,83 +163,198 @@ document.getElementById('btn-logout').onclick = async () => {
   showAuth();
 };
 
+// Navegação horizontal
 document.querySelectorAll('.nav-btn').forEach((btn) => {
   btn.onclick = () => {
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
     document.querySelectorAll('.section').forEach((s) => s.classList.add('hidden'));
     btn.classList.add('active');
     document.getElementById(`sec-${btn.dataset.section}`).classList.remove('hidden');
-    setAppMsg('');
   };
 });
 
+// Renders com filtro
+function renderClients() {
+  const q = (document.getElementById('search-clients').value || '').toLowerCase();
+  const rows = state.clients.filter((c) =>
+    `${c.name} ${c.document || ''} ${c.email || ''} ${c.phone || ''}`.toLowerCase().includes(q)
+  );
+  const tbody = document.getElementById('clients-tbody');
+  document.getElementById('badge-clients').textContent = state.clients.length;
+  document.getElementById('count-clients').textContent = state.clients.length;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-row">Nenhum cliente encontrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((c) => `
+    <tr>
+      <td><span class="avatar">${initials(c.name)}</span><strong>${c.name}</strong></td>
+      <td>${c.document || '-'}</td>
+      <td>${c.phone || '-'}</td>
+      <td>${c.email || '-'}</td>
+      <td>${c.birth_date || '-'}</td>
+      <td>${c.address || '-'}</td>
+      <td class="col-action"><button type="button" class="btn-danger-sm" onclick="removeItem('/clients/${c.id}', loadClients, 'Cliente removido.')">Excluir</button></td>
+    </tr>
+  `).join('');
+}
+
+function renderServices() {
+  const q = (document.getElementById('search-services').value || '').toLowerCase();
+  const rows = state.services.filter((s) => (s.name || '').toLowerCase().includes(q));
+  const tbody = document.getElementById('services-tbody');
+  document.getElementById('badge-services').textContent = state.services.length;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-row">Nenhum serviço encontrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((s) => `
+    <tr>
+      <td><strong>${s.name}</strong></td>
+      <td>${s.duration_minutes} min</td>
+      <td><strong>${fmtMoney(s.price)}</strong></td>
+      <td class="col-action"><button type="button" class="btn-danger-sm" onclick="removeItem('/services/${s.id}', loadServices, 'Serviço removido.')">Excluir</button></td>
+    </tr>
+  `).join('');
+}
+
+function renderProducts() {
+  const q = (document.getElementById('search-products').value || '').toLowerCase();
+  const rows = state.products.filter((p) => `${p.name} ${p.sku || ''}`.toLowerCase().includes(q));
+  const tbody = document.getElementById('products-tbody');
+  document.getElementById('badge-products').textContent = state.products.length;
+  document.getElementById('count-products').textContent = state.products.length;
+  if (typeof syncTxProductSelect === 'function') syncTxProductSelect();
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-row">Nenhum produto encontrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((p) => `
+    <tr>
+      <td><strong>${p.name}</strong></td>
+      <td>${p.sku || '-'}</td>
+      <td><strong>${fmtMoney(p.price)}</strong></td>
+      <td><span class="badge">${p.stock} un.</span></td>
+      <td class="col-action"><button type="button" class="btn-danger-sm" onclick="removeItem('/products/${p.id}', loadProducts, 'Produto removido.')">Excluir</button></td>
+    </tr>
+  `).join('');
+}
+
+function renderAppointments() {
+  const q = (document.getElementById('search-appts').value || '').toLowerCase();
+  const rows = state.appointments.filter((a) =>
+    `${a.client?.name || ''} ${a.service?.name || ''}`.toLowerCase().includes(q)
+  );
+  const tbody = document.getElementById('appointments-tbody');
+  document.getElementById('badge-appts').textContent = state.appointments.length;
+  document.getElementById('count-appts').textContent = state.appointments.length;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-row">Nenhum agendamento encontrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((a) => `
+    <tr>
+      <td><strong>${a.client?.name || '-'}</strong></td>
+      <td>${a.service?.name || '-'}</td>
+      <td>${new Date(a.starts_at).toLocaleString('pt-BR')}</td>
+      <td><span class="badge">${a.status}</span></td>
+    </tr>
+  `).join('');
+}
+
+function renderTransactions() {
+  const q = (document.getElementById('search-tx').value || '').toLowerCase();
+  const rows = state.transactions.filter((t) => (t.description || '').toLowerCase().includes(q));
+  const tbody = document.getElementById('transactions-tbody');
+  document.getElementById('badge-tx').textContent = state.transactions.length;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-row">Nenhum lançamento encontrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((t) => `
+    <tr>
+      <td><span class="badge ${t.type === 'in' ? 'badge-in' : 'badge-out'}">${t.type === 'in' ? 'Entrada' : 'Saída'}</span></td>
+      <td><strong>${t.description}</strong></td>
+      <td>${payLabel(t.payment_method)}</td>
+      <td class="${t.type === 'in' ? 'text-green' : 'text-red'}"><strong>${fmtMoney(t.amount)}</strong></td>
+    </tr>
+  `).join('');
+}
+
+// Excluir item
+window.removeItem = async (path, reloadFn, okMsg) => {
+  if (!confirm('Tem certeza que deseja excluir este registro?')) return;
+  try {
+    await api(path, { method: 'DELETE' });
+    await reloadFn();
+    setAppMsg(okMsg);
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+
+// Buscas em tempo real
+document.getElementById('search-clients').oninput = renderClients;
+document.getElementById('search-services').oninput = renderServices;
+document.getElementById('search-products').oninput = renderProducts;
+document.getElementById('search-appts').oninput = renderAppointments;
+document.getElementById('search-tx').oninput = renderTransactions;
+
+// Loads
 async function loadClients() {
   const res = await api('/clients');
-  const ul = document.getElementById('clients-list');
+  state.clients = res.data || [];
   const sel = document.getElementById('appt-client');
-  ul.innerHTML = '';
-  sel.innerHTML = '<option value="">Cliente</option>';
-  res.data.forEach((c) => {
-    const details = [c.document, c.email, c.phone, c.birth_date, c.address].filter(Boolean).join(' • ');
-    ul.innerHTML += `<li><div><strong>${c.name}</strong><div class="meta">${details}</div></div></li>`;
-    sel.innerHTML += `<option value="${c.id}">${c.name}</option>`;
-  });
+  sel.innerHTML = '<option value="">Selecione o cliente</option>' +
+    state.clients.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
+  renderClients();
 }
 
 async function loadServices() {
   const res = await api('/services');
-  const ul = document.getElementById('services-list');
+  state.services = res.data || [];
   const sel = document.getElementById('appt-service');
-  ul.innerHTML = '';
-  sel.innerHTML = '<option value="">Serviço</option>';
-  res.data.forEach((s) => {
-    ul.innerHTML += `<li><strong>${s.name}</strong><span class="meta">${s.duration_minutes} min • ${fmtMoney(s.price)}</span></li>`;
-    sel.innerHTML += `<option value="${s.id}">${s.name} (${fmtMoney(s.price)})</option>`;
-  });
+  sel.innerHTML = '<option value="">Selecione o serviço</option>' +
+    state.services.map((s) => `<option value="${s.id}">${s.name} (${fmtMoney(s.price)})</option>`).join('');
+  renderServices();
 }
 
 async function loadProducts() {
   const res = await api('/products');
-  const ul = document.getElementById('products-list');
-  ul.innerHTML = '';
-  res.data.forEach((p) => {
-    const sku = p.sku ? `SKU: ${p.sku} • ` : '';
-    ul.innerHTML += `<li><div><strong>${p.name}</strong><div class="meta">${sku}Estoque: ${p.stock}</div></div><strong>${fmtMoney(p.price)}</strong></li>`;
-  });
+  state.products = res.data || [];
+  renderProducts();
 }
 
 async function loadAppointments() {
   const res = await api('/appointments');
-  const ul = document.getElementById('appointments-list');
-  ul.innerHTML = '';
-  res.data.forEach((a) => {
-    const dt = new Date(a.starts_at).toLocaleString('pt-BR');
-    ul.innerHTML += `<li><div><strong>${a.client?.name || ''}</strong><div class="meta">${a.service?.name || ''} • ${dt}</div></div><span class="badge">${a.status}</span></li>`;
-  });
+  state.appointments = res.data || [];
+  renderAppointments();
 }
 
 async function loadTransactions() {
   const res = await api('/transactions');
+  state.transactions = res.data || [];
   document.getElementById('sum-in').textContent = fmtMoney(res.summary.total_in);
   document.getElementById('sum-out').textContent = fmtMoney(res.summary.total_out);
   document.getElementById('sum-balance').textContent = fmtMoney(res.summary.balance);
-  const ul = document.getElementById('transactions-list');
-  ul.innerHTML = '';
-  res.data.forEach((t) => {
-    ul.innerHTML += `<li><div><strong>${t.description}</strong><div class="meta">${t.payment_method} • ${t.type === 'in' ? 'Entrada' : 'Saída'}</div></div><strong>${fmtMoney(t.amount)}</strong></li>`;
-  });
+  renderTransactions();
 }
 
 async function loadAll() {
-  const tasks = [loadClients(), loadServices(), loadProducts(), loadAppointments(), loadTransactions()];
-  const results = await Promise.allSettled(tasks);
+  const results = await Promise.allSettled([
+    loadClients(),
+    loadServices(),
+    loadProducts(),
+    loadAppointments(),
+    loadTransactions(),
+  ]);
   const failed = results.find((r) => r.status === 'rejected');
   if (failed) setAppMsg(failed.reason.message || 'Erro ao carregar dados.', true);
 }
 
+// Submits
 document.getElementById('client-form').onsubmit = async (e) => {
   e.preventDefault();
-  setAppMsg('');
   try {
     await api('/clients', {
       method: 'POST',
@@ -230,8 +368,9 @@ document.getElementById('client-form').onsubmit = async (e) => {
       }),
     });
     e.target.reset();
+    document.getElementById('client-form-wrap').classList.add('hidden');
     await loadClients();
-    setAppMsg('Cliente adicionado com sucesso.');
+    setAppMsg('Cliente salvo com sucesso.');
   } catch (err) {
     setAppMsg(err.message, true);
   }
@@ -239,7 +378,6 @@ document.getElementById('client-form').onsubmit = async (e) => {
 
 document.getElementById('service-form').onsubmit = async (e) => {
   e.preventDefault();
-  setAppMsg('');
   try {
     await api('/services', {
       method: 'POST',
@@ -250,8 +388,9 @@ document.getElementById('service-form').onsubmit = async (e) => {
       }),
     });
     e.target.reset();
+    document.getElementById('service-form-wrap').classList.add('hidden');
     await loadServices();
-    setAppMsg('Serviço adicionado com sucesso.');
+    setAppMsg('Serviço salvo com sucesso.');
   } catch (err) {
     setAppMsg(err.message, true);
   }
@@ -259,7 +398,6 @@ document.getElementById('service-form').onsubmit = async (e) => {
 
 document.getElementById('product-form').onsubmit = async (e) => {
   e.preventDefault();
-  setAppMsg('');
   try {
     await api('/products', {
       method: 'POST',
@@ -271,8 +409,9 @@ document.getElementById('product-form').onsubmit = async (e) => {
       }),
     });
     e.target.reset();
+    document.getElementById('product-form-wrap').classList.add('hidden');
     await loadProducts();
-    setAppMsg('Produto cadastrado com sucesso.');
+    setAppMsg('Produto salvo com sucesso.');
   } catch (err) {
     setAppMsg(err.message, true);
   }
@@ -280,7 +419,6 @@ document.getElementById('product-form').onsubmit = async (e) => {
 
 document.getElementById('appt-form').onsubmit = async (e) => {
   e.preventDefault();
-  setAppMsg('');
   try {
     await api('/appointments', {
       method: 'POST',
@@ -291,6 +429,7 @@ document.getElementById('appt-form').onsubmit = async (e) => {
       }),
     });
     e.target.reset();
+    document.getElementById('appt-form-wrap').classList.add('hidden');
     await loadAppointments();
     setAppMsg('Agendamento criado com sucesso.');
   } catch (err) {
@@ -300,7 +439,6 @@ document.getElementById('appt-form').onsubmit = async (e) => {
 
 document.getElementById('tx-form').onsubmit = async (e) => {
   e.preventDefault();
-  setAppMsg('');
   try {
     await api('/transactions', {
       method: 'POST',
@@ -312,6 +450,7 @@ document.getElementById('tx-form').onsubmit = async (e) => {
       }),
     });
     e.target.reset();
+    document.getElementById('tx-form-wrap').classList.add('hidden');
     await loadTransactions();
     setAppMsg('Lançamento registrado com sucesso.');
   } catch (err) {
@@ -323,4 +462,774 @@ if (state.token && state.tenantId) {
   showApp();
 } else {
   showAuth();
+}
+// --- CAIXA DIÁRIO (ABRIR / FECHAR) E VENDA DE PRODUTO ---
+function syncTxProductSelect() {
+  const sel = document.getElementById('tx-product');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">Sem produto (avulso / serviço)</option>' +
+    state.products.map((p) => `<option value="${p.id}" data-price="${p.price}" data-name="${p.name}" data-stock="${p.stock}">${p.name} — ${fmtMoney(p.price)} (Est: ${p.stock})</option>`).join('');
+}
+
+function calcTxFromProduct() {
+  const sel = document.getElementById('tx-product');
+  const opt = sel.options[sel.selectedIndex];
+  const qty = Math.max(1, Number(document.getElementById('tx-qty').value || 1));
+  if (opt && opt.value) {
+    const price = Number(opt.dataset.price || 0);
+    document.getElementById('tx-desc').value = `${qty}x ${opt.dataset.name}`;
+    document.getElementById('tx-amount').value = (price * qty).toFixed(2);
+  }
+}
+
+document.getElementById('tx-product').onchange = calcTxFromProduct;
+document.getElementById('tx-qty').oninput = calcTxFromProduct;
+
+async function loadCashRegister() {
+  const res = await api('/cash-registers/current');
+  const closedView = document.getElementById('cash-closed-view');
+  const openView = document.getElementById('cash-open-view');
+  if (res.current) {
+    closedView.classList.add('hidden');
+    openView.classList.remove('hidden');
+    document.getElementById('cash-opening-val').textContent = fmtMoney(res.summary.opening_balance);
+    document.getElementById('cash-in-val').textContent = fmtMoney(res.summary.total_in);
+    document.getElementById('cash-out-val').textContent = fmtMoney(res.summary.total_out);
+    document.getElementById('cash-expected-val').textContent = fmtMoney(res.summary.expected_balance);
+  } else {
+    openView.classList.add('hidden');
+    closedView.classList.remove('hidden');
+  }
+
+  const hBody = document.getElementById('cash-history-tbody');
+  if (hBody) {
+    const rows = res.history || [];
+    hBody.innerHTML = rows.length
+      ? rows.map((h) => {
+          const d = Number(h.difference || 0);
+          const dCls = d === 0 ? '' : (d > 0 ? 'text-green' : 'text-red');
+          return `<tr>
+            <td>${h.closed_at ? new Date(h.closed_at).toLocaleString('pt-BR') : '-'}</td>
+            <td>${fmtMoney(h.opening_balance)}</td>
+            <td>${fmtMoney(h.expected_balance)}</td>
+            <td><strong>${fmtMoney(h.closing_balance)}</strong></td>
+            <td class="${dCls}"><strong>${fmtMoney(d)}</strong></td>
+          </tr>`;
+        }).join('')
+      : '<tr><td colspan="5" class="empty-row">Nenhum caixa fechado ainda.</td></tr>';
+  }
+}
+
+document.getElementById('btn-open-cash').onclick = async () => {
+  try {
+    await api('/cash-registers/open', {
+      method: 'POST',
+      body: JSON.stringify({
+        opening_balance: Number(document.getElementById('cash-open-amount').value || 0),
+      }),
+    });
+    await loadCashRegister();
+    setAppMsg('Caixa aberto com sucesso.');
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+
+document.getElementById('btn-close-cash').onclick = async () => {
+  const rawVal = document.getElementById('cash-close-amount').value;
+  if (rawVal === '') {
+    setAppMsg('Informe o valor contado no caixa para fechar.', true);
+    return;
+  }
+  try {
+    await api('/cash-registers/close', {
+      method: 'POST',
+      body: JSON.stringify({
+        closing_balance: Number(rawVal),
+        notes: document.getElementById('cash-close-notes').value.trim() || null,
+      }),
+    });
+    document.getElementById('cash-close-amount').value = '';
+    document.getElementById('cash-close-notes').value = '';
+    await loadCashRegister();
+    setAppMsg('Caixa fechado e registrado no histórico.');
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+
+// Substitui renderTransactions para mostrar Produto / Qtd
+const _origRenderTx = renderTransactions;
+renderTransactions = function () {
+  const q = (document.getElementById('search-tx').value || '').toLowerCase();
+  const rows = state.transactions.filter((t) =>
+    `${t.description || ''} ${t.product?.name || ''}`.toLowerCase().includes(q)
+  );
+  const tbody = document.getElementById('transactions-tbody');
+  document.getElementById('badge-tx').textContent = state.transactions.length;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-row">Nenhum lançamento encontrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((t) => `
+    <tr>
+      <td><span class="badge ${t.type === 'in' ? 'badge-in' : 'badge-out'}">${t.type === 'in' ? 'Entrada' : 'Saída'}</span></td>
+      <td><strong>${t.description}</strong></td>
+      <td>${t.product ? `${t.product.name} (${t.quantity || 1}x)` : '-'}</td>
+      <td>${payLabel(t.payment_method)}</td>
+      <td class="${t.type === 'in' ? 'text-green' : 'text-red'}"><strong>${fmtMoney(t.amount)}</strong></td>
+    </tr>
+  `).join('');
+};
+
+// Sobrescreve loadProducts para sincronizar o select do Caixa
+const _origLoadProducts = loadProducts;
+loadProducts = async function () {
+  await _origLoadProducts();
+  syncTxProductSelect();
+};
+
+// Sobrescreve loadTransactions para atualizar resumo do Caixa
+const _origLoadTx = loadTransactions;
+loadTransactions = async function () {
+  await _origLoadTx();
+  await loadCashRegister();
+};
+
+// Atualiza submit de tx-form para enviar product_id e quantity
+document.getElementById('tx-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const productId = document.getElementById('tx-product').value || null;
+  const qty = Number(document.getElementById('tx-qty').value || 1);
+  try {
+    await api('/transactions', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: document.getElementById('tx-type').value,
+        product_id: productId,
+        quantity: productId ? qty : null,
+        description: document.getElementById('tx-desc').value.trim(),
+        amount: Number(document.getElementById('tx-amount').value),
+        payment_method: document.getElementById('tx-method').value,
+      }),
+    });
+    e.target.reset();
+    document.getElementById('tx-qty').value = 1;
+    document.getElementById('tx-form-wrap').classList.add('hidden');
+    await Promise.all([loadTransactions(), loadProducts()]);
+    setAppMsg(productId ? 'Venda registrada e estoque atualizado!' : 'Lançamento registrado com sucesso.');
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+if (state.products.length && typeof syncTxProductSelect === 'function') syncTxProductSelect();
+
+// --- SUB-ABAS DO CAIXA, SUPRIMENTO/SANGRIA, MEIOS E CONTADOR ---
+document.querySelectorAll('.cash-subtab').forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll('.cash-subtab').forEach((b) => b.classList.remove('active'));
+    ['current', 'history', 'methods', 'counter'].forEach((t) => {
+      document.getElementById(`cashtab-${t}`).classList.add('hidden');
+    });
+    btn.classList.add('active');
+    document.getElementById(`cashtab-${btn.dataset.cashtab}`).classList.remove('hidden');
+  };
+});
+
+document.getElementById('btn-show-total').onclick = () => {
+  const exp = document.getElementById('cash-expected-val').textContent;
+  setAppMsg(`Total esperado no caixa aberto: ${exp}`);
+};
+
+document.getElementById('btn-toggle-supply').onclick = () => {
+  document.getElementById('move-kind').value = 'supply';
+  document.getElementById('move-title').textContent = 'Adicionar Dinheiro (Suprimento)';
+  document.getElementById('cash-move-wrap').classList.remove('hidden');
+};
+
+document.getElementById('btn-toggle-bleed').onclick = () => {
+  document.getElementById('move-kind').value = 'bleed';
+  document.getElementById('move-title').textContent = 'Retirar Valores (Sangria)';
+  document.getElementById('cash-move-wrap').classList.remove('hidden');
+};
+
+document.getElementById('cash-move-form').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const kind = document.getElementById('move-kind').value;
+    await api('/cash-registers/move', {
+      method: 'POST',
+      body: JSON.stringify({
+        kind,
+        amount: Number(document.getElementById('move-amount').value),
+        description: document.getElementById('move-desc').value.trim() || null,
+      }),
+    });
+    e.target.reset();
+    document.getElementById('cash-move-wrap').classList.add('hidden');
+    await loadTransactions();
+    setAppMsg(kind === 'supply' ? 'Dinheiro adicionado ao caixa.' : 'Valor retirado do caixa.');
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+
+// Contador de dinheiro (cédulas e moedas)
+const DENOMS = [200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.25, 0.1, 0.05];
+function initMoneyCounter() {
+  const grid = document.getElementById('money-counter-grid');
+  if (!grid) return;
+  grid.innerHTML = DENOMS.map((d) => `
+    <label>${d >= 1 ? `R$ ${d},00` : `${Math.round(d * 100)} centavos`}
+      <input type="number" min="0" value="0" class="denom-input" data-denom="${d}" />
+    </label>
+  `).join('');
+  const calc = () => {
+    let sum = 0;
+    grid.querySelectorAll('.denom-input').forEach((inp) => {
+      sum += Number(inp.value || 0) * Number(inp.dataset.denom);
+    });
+    document.getElementById('counter-total-val').textContent = fmtMoney(sum);
+    return sum;
+  };
+  grid.querySelectorAll('.denom-input').forEach((inp) => inp.oninput = calc);
+  document.getElementById('btn-counter-clear').onclick = () => {
+    grid.querySelectorAll('.denom-input').forEach((inp) => inp.value = 0);
+    calc();
+  };
+  document.getElementById('btn-counter-use').onclick = () => {
+    document.getElementById('cash-close-amount').value = calc().toFixed(2);
+    setAppMsg('Total do contador preenchido no campo de fechamento.');
+  };
+}
+initMoneyCounter();
+
+// Atualiza loadCashRegister para preencher profissional, meios de pagamento e histórico com nome
+loadCashRegister = async function () {
+  const res = await api('/cash-registers/current');
+  document.getElementById('cash-operator-name').textContent =
+    res.current?.opened_by_name || res.current_user?.name || '-';
+
+  const closedView = document.getElementById('cash-closed-view');
+  const openView = document.getElementById('cash-open-view');
+  if (res.current) {
+    closedView.classList.add('hidden');
+    openView.classList.remove('hidden');
+    document.getElementById('cash-opening-val').textContent = fmtMoney(res.summary.opening_balance);
+    document.getElementById('cash-in-val').textContent = fmtMoney(res.summary.total_in);
+    document.getElementById('cash-out-val').textContent = fmtMoney(res.summary.total_out);
+    document.getElementById('cash-expected-val').textContent = fmtMoney(res.summary.expected_balance);
+  } else {
+    openView.classList.add('hidden');
+    closedView.classList.remove('hidden');
+  }
+
+  const mBody = document.getElementById('cash-methods-tbody');
+  if (mBody) {
+    const methods = res.summary?.by_method || [];
+    mBody.innerHTML = methods.length
+      ? methods.map((m) => `<tr>
+          <td><strong>${payLabel(m.method)}</strong></td>
+          <td class="text-green">${fmtMoney(m.total_in)}</td>
+          <td class="text-red">${fmtMoney(m.total_out)}</td>
+          <td><strong>${fmtMoney(m.net)}</strong></td>
+        </tr>`).join('')
+      : '<tr><td colspan="4" class="empty-row">Abra o caixa para conferir os meios de pagamento.</td></tr>';
+  }
+
+  const hBody = document.getElementById('cash-history-tbody');
+  if (hBody) {
+    const rows = res.history || [];
+    hBody.innerHTML = rows.length
+      ? rows.map((h) => {
+          const d = Number(h.difference || 0);
+          const dCls = d === 0 ? '' : (d > 0 ? 'text-green' : 'text-red');
+          return `<tr>
+            <td><strong>${h.opened_by_name || '-'}</strong></td>
+            <td>${h.closed_at ? new Date(h.closed_at).toLocaleString('pt-BR') : '-'}</td>
+            <td>${fmtMoney(h.opening_balance)}</td>
+            <td>${fmtMoney(h.expected_balance)}</td>
+            <td><strong>${fmtMoney(h.closing_balance)}</strong></td>
+            <td class="${dCls}"><strong>${fmtMoney(d)}</strong></td>
+          </tr>`;
+        }).join('')
+      : '<tr><td colspan="6" class="empty-row">Nenhum caixa fechado ainda.</td></tr>';
+  }
+};
+// --- CORREÇÃO: ISOLAR LANÇAMENTOS DO CAIXA ATUAL ---
+state.companyProfile = null;
+state.serviceOrders = [];
+state.currentCashTransactions = [];
+
+const _prevLoadCash = loadCashRegister;
+loadCashRegister = async function () {
+  const res = await api('/cash-registers/current');
+  state.currentCashTransactions = res.transactions || [];
+  document.getElementById('cash-operator-name').textContent =
+    res.current?.opened_by_name || res.current_user?.name || '-';
+
+  const closedView = document.getElementById('cash-closed-view');
+  const openView = document.getElementById('cash-open-view');
+  if (res.current) {
+    closedView.classList.add('hidden');
+    openView.classList.remove('hidden');
+    document.getElementById('cash-opening-val').textContent = fmtMoney(res.summary.opening_balance);
+    document.getElementById('cash-in-val').textContent = fmtMoney(res.summary.total_in);
+    document.getElementById('cash-out-val').textContent = fmtMoney(res.summary.total_out);
+    document.getElementById('cash-expected-val').textContent = fmtMoney(res.summary.expected_balance);
+  } else {
+    openView.classList.add('hidden');
+    closedView.classList.remove('hidden');
+  }
+
+  // Renderiza SOMENTE os lançamentos do caixa aberto atual
+  const q = (document.getElementById('search-tx').value || '').toLowerCase();
+  const rows = state.currentCashTransactions.filter((t) =>
+    `${t.description || ''} ${t.product?.name || ''}`.toLowerCase().includes(q)
+  );
+  const tbody = document.getElementById('transactions-tbody');
+  document.getElementById('badge-tx').textContent = state.currentCashTransactions.length;
+  tbody.innerHTML = rows.length
+    ? rows.map((t) => `
+      <tr>
+        <td><span class="badge ${t.type === 'in' ? 'badge-in' : 'badge-out'}">${t.type === 'in' ? 'Entrada' : 'Saída'}</span></td>
+        <td><strong>${t.description}</strong></td>
+        <td>${t.product ? `${t.product.name} (${t.quantity || 1}x)` : '-'}</td>
+        <td>${payLabel(t.payment_method)}</td>
+        <td class="${t.type === 'in' ? 'text-green' : 'text-red'}"><strong>${fmtMoney(t.amount)}</strong></td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="5" class="empty-row">Nenhum lançamento neste caixa aberto.</td></tr>';
+
+  const mBody = document.getElementById('cash-methods-tbody');
+  if (mBody) {
+    const methods = res.summary?.by_method || [];
+    mBody.innerHTML = methods.length
+      ? methods.map((m) => `<tr>
+          <td><strong>${payLabel(m.method)}</strong></td>
+          <td class="text-green">${fmtMoney(m.total_in)}</td>
+          <td class="text-red">${fmtMoney(m.total_out)}</td>
+          <td><strong>${fmtMoney(m.net)}</strong></td>
+        </tr>`).join('')
+      : '<tr><td colspan="4" class="empty-row">Abra o caixa para conferir os meios de pagamento.</td></tr>';
+  }
+
+  const hBody = document.getElementById('cash-history-tbody');
+  if (hBody) {
+    const hRows = res.history || [];
+    hBody.innerHTML = hRows.length
+      ? hRows.map((h) => {
+          const d = Number(h.difference || 0);
+          const dCls = d === 0 ? '' : (d > 0 ? 'text-green' : 'text-red');
+          return `<tr>
+            <td><strong>${h.opened_by_name || '-'}</strong></td>
+            <td>${h.closed_at ? new Date(h.closed_at).toLocaleString('pt-BR') : '-'}</td>
+            <td>${fmtMoney(h.opening_balance)}</td>
+            <td>${fmtMoney(h.expected_balance)}</td>
+            <td><strong>${fmtMoney(h.closing_balance)}</strong></td>
+            <td class="${dCls}"><strong>${fmtMoney(d)}</strong></td>
+          </tr>`;
+        }).join('')
+      : '<tr><td colspan="6" class="empty-row">Nenhum caixa fechado ainda.</td></tr>';
+  }
+};
+
+renderTransactions = function () { loadCashRegister(); };
+
+// --- PERFIL DA EMPRESA ---
+let pendingLogoData = null;
+const logoInput = document.getElementById('comp-logo-file');
+if (logoInput) {
+  logoInput.onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      pendingLogoData = reader.result;
+      document.getElementById('comp-logo-preview').src = pendingLogoData;
+    };
+    reader.readAsDataURL(file);
+  };
+}
+
+async function loadCompanyProfile() {
+  try {
+    const res = await api('/company-profile');
+    state.companyProfile = res.data || null;
+    if (state.companyProfile) {
+      document.getElementById('comp-name').value = state.companyProfile.name || '';
+      document.getElementById('comp-doc').value = state.companyProfile.document || '';
+      document.getElementById('comp-phone').value = state.companyProfile.phone || '';
+      document.getElementById('comp-email').value = state.companyProfile.email || '';
+      document.getElementById('comp-address').value = state.companyProfile.address || '';
+      if (state.companyProfile.logo_data) {
+        document.getElementById('comp-logo-preview').src = state.companyProfile.logo_data;
+      }
+    }
+  } catch (_) {}
+}
+
+document.getElementById('company-form').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const res = await api('/company-profile', {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: document.getElementById('comp-name').value.trim(),
+        document: document.getElementById('comp-doc').value.trim() || null,
+        phone: document.getElementById('comp-phone').value.trim() || null,
+        email: document.getElementById('comp-email').value.trim() || null,
+        address: document.getElementById('comp-address').value.trim() || null,
+        logo_data: pendingLogoData || state.companyProfile?.logo_data || null,
+      }),
+    });
+    state.companyProfile = res.data;
+    setAppMsg('Perfil da empresa salvo com sucesso.');
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+
+// --- ORDENS DE SERVIÇO ---
+function toListHtml(text) {
+  const lines = (text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines.length ? `<ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>` : '<p>-</p>';
+}
+
+function renderServiceOrders() {
+  const q = (document.getElementById('search-orders').value || '').toLowerCase();
+  const rows = state.serviceOrders.filter((o) =>
+    `${o.client_name} ${o.equipment_name || ''} ${o.technician || ''}`.toLowerCase().includes(q)
+  );
+  document.getElementById('badge-orders').textContent = state.serviceOrders.length;
+  const tbody = document.getElementById('orders-tbody');
+  tbody.innerHTML = rows.length
+    ? rows.map((o) => `
+      <tr>
+        <td><strong>#${String(o.order_number).padStart(4, '0')}</strong></td>
+        <td>${o.client_name}</td>
+        <td>${o.equipment_name || '-'} ${o.equipment_model ? `(${o.equipment_model})` : ''}</td>
+        <td>${o.technician || '-'}</td>
+        <td><strong>${fmtMoney(o.total_amount)}</strong></td>
+        <td class="col-action" style="white-space:nowrap;">
+          <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:0.8rem;" onclick="printServiceOrder('${o.id}')">Imprimir / PDF</button>
+          <button type="button" class="btn-danger-sm" onclick="removeItem('/service-orders/${o.id}', loadServiceOrders, 'O.S. removida.')">Excluir</button>
+        </td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="6" class="empty-row">Nenhuma Ordem de Serviço cadastrada.</td></tr>';
+}
+
+async function loadServiceOrders() {
+  try {
+    const res = await api('/service-orders');
+    state.serviceOrders = res.data || [];
+    renderServiceOrders();
+  } catch (_) {}
+}
+
+document.getElementById('search-orders').oninput = renderServiceOrders;
+
+document.getElementById('os-form').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await api('/service-orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: document.getElementById('os-title').value.trim() || 'Manutenção Corretiva',
+        client_name: document.getElementById('os-client-name').value.trim(),
+        client_document: document.getElementById('os-client-doc').value.trim() || null,
+        client_phone: document.getElementById('os-client-phone').value.trim() || null,
+        client_address: document.getElementById('os-client-address').value.trim() || null,
+        equipment_name: document.getElementById('os-equip-name').value.trim() || null,
+        equipment_model: document.getElementById('os-equip-model').value.trim() || null,
+        equipment_brand: document.getElementById('os-equip-brand').value.trim() || null,
+        service_date: document.getElementById('os-date').value || null,
+        technician: document.getElementById('os-tech').value.trim() || null,
+        contacts: document.getElementById('os-contacts').value.trim() || null,
+        total_amount: Number(document.getElementById('os-total').value || 0),
+        diagnosis: document.getElementById('os-diagnosis').value.trim() || null,
+        solution: document.getElementById('os-solution').value.trim() || null,
+        parts_replaced: document.getElementById('os-parts').value.trim() || null,
+      }),
+    });
+    e.target.reset();
+    document.getElementById('os-title').value = 'Manutenção Corretiva';
+    document.getElementById('os-form-wrap').classList.add('hidden');
+    await loadServiceOrders();
+    setAppMsg('Ordem de Serviço criada com sucesso.');
+  } catch (err) {
+    setAppMsg(err.message, true);
+  }
+};
+
+window.printServiceOrder = (id) => {
+  const o = state.serviceOrders.find((x) => x.id === id);
+  if (!o) return;
+  const logoSrc = state.companyProfile?.logo_data || 'assets/logo-horizontal.png';
+  const companyName = state.companyProfile?.name || 'AinReis Management';
+  const num = String(o.order_number).padStart(4, '0');
+  const dt = o.service_date ? new Date(o.service_date).toLocaleString('pt-BR') : '-';
+  const w = window.open('', '_blank', 'width=820,height=900');
+  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Ordem de Serviço ${num}</title>
+  <style>
+    body{font-family:Arial,sans-serif;color:#111;margin:24px;}
+    .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;}
+    .head img{max-height:56px;max-width:180px;object-fit:contain;}
+    .head h1{margin:0;font-size:20px;text-align:center;flex:1;}
+    .bar{background:#525252;color:#fff;font-weight:bold;padding:6px 10px;font-size:13px;}
+    table{width:100%;border-collapse:collapse;margin-bottom:10px;}
+    td{border:1px solid #d4d4d4;padding:8px 10px;font-size:13px;vertical-align:top;}
+    .lbl{font-weight:bold;display:block;font-size:11px;color:#333;margin-bottom:2px;}
+    .box{border:1px solid #d4d4d4;padding:8px 14px;min-height:70px;margin-bottom:10px;font-size:13px;}
+    .box ul{margin:6px 0 0 18px;padding:0;}
+    .foot{background:#f3f4f6;border:1px solid #d4d4d4;padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;}
+    @media print{.no-print{display:none;}}
+  </style></head><body>
+    <div class="head">
+      <img src="${logoSrc}" alt="${companyName}" />
+      <h1>Ordem de Serviço ${num}<br><span style="font-size:16px;">${o.title}</span></h1>
+      <div style="width:120px;text-align:right;font-size:11px;color:#666;">${companyName}</div>
+    </div>
+    <div class="bar">Cliente</div>
+    <table>
+      <tr><td style="width:50%"><span class="lbl">Nome</span>${o.client_name}</td><td><span class="lbl">Endereço</span>${o.client_address || '-'}</td></tr>
+      <tr><td><span class="lbl">Telefone</span>${o.client_phone || '-'}</td><td><span class="lbl">CPF / CNPJ</span>${o.client_document || '-'}</td></tr>
+    </table>
+    <div class="bar">Equipamento ou Ativo</div>
+    <table>
+      <tr><td style="width:50%"><span class="lbl">Nome</span>${o.equipment_name || '-'}</td><td><span class="lbl">Modelo</span>${o.equipment_model || '-'}</td></tr>
+      <tr><td colspan="2"><span class="lbl">Marca</span>${o.equipment_brand || '-'}</td></tr>
+    </table>
+    <div class="bar">Diagnóstico</div>
+    <div class="box">${toListHtml(o.diagnosis)}</div>
+    <div class="bar">Solução</div>
+    <div class="box">${toListHtml(o.solution)}</div>
+    <div class="bar">Peças trocadas</div>
+    <div class="box">${toListHtml(o.parts_replaced)}</div>
+    <div class="foot">
+      <div><strong>Data do Serviço:</strong> ${dt}</div>
+      <div><strong>Técnico responsável:</strong> ${o.technician || '-'}</div>
+      <div><strong>Contatos:</strong> ${o.contacts || state.companyProfile?.phone || '-'}</div>
+      <div><strong>Total do Serviço:</strong> ${fmtMoney(o.total_amount)}</div>
+    </div>
+    <p class="no-print" style="margin-top:16px;text-align:center;"><button onclick="window.print()" style="padding:10px 20px;font-size:14px;cursor:pointer;">Imprimir / Salvar PDF</button></p>
+  </body></html>`);
+  w.document.close();
+};
+
+// Carrega Perfil e Ordens ao iniciar
+loadCompanyProfile();
+loadServiceOrders();
+loadCashRegister();
+// --- O.S. AUTOMÁTICA: PUXAR CLIENTES, SERVIÇOS E PRODUTOS ---
+function syncOsSelectors() {
+  const cSel = document.getElementById('os-client-select');
+  if (cSel) {
+    const cur = cSel.value;
+    cSel.innerHTML = '<option value="">Puxar cliente cadastrado (opcional)...</option>' +
+      (state.clients || []).map((c) => `<option value="${c.id}">${c.name}${c.phone ? ` — ${c.phone}` : ''}</option>`).join('');
+    if (cur) cSel.value = cur;
+  }
+
+  const sSel = document.getElementById('os-service-select');
+  if (sSel) {
+    sSel.innerHTML = '<option value="">Adicionar serviço cadastrado...</option>' +
+      (state.services || []).map((s) => `<option value="${s.id}">${s.name} — ${fmtMoney(s.price)}</option>`).join('');
+  }
+
+  const pSel = document.getElementById('os-product-select');
+  if (pSel) {
+    pSel.innerHTML = '<option value="">Adicionar produto / peça...</option>' +
+      (state.products || []).map((p) => `<option value="${p.id}">${p.name} — ${fmtMoney(p.price)} (Est: ${p.stock})</option>`).join('');
+  }
+}
+
+const osClientSel = document.getElementById('os-client-select');
+if (osClientSel) {
+  osClientSel.onchange = () => {
+    const c = (state.clients || []).find((x) => x.id === osClientSel.value);
+    if (!c) return;
+    document.getElementById('os-client-name').value = c.name || '';
+    document.getElementById('os-client-doc').value = c.document || '';
+    document.getElementById('os-client-phone').value = c.phone || '';
+    document.getElementById('os-client-address').value = c.address || '';
+  };
+}
+
+const btnAddSvc = document.getElementById('btn-os-add-service');
+if (btnAddSvc) {
+  btnAddSvc.onclick = () => {
+    const id = document.getElementById('os-service-select').value;
+    const s = (state.services || []).find((x) => x.id === id);
+    if (!s) return;
+    const solEl = document.getElementById('os-solution');
+    const line = `${s.name} (${fmtMoney(s.price)})`;
+    solEl.value = solEl.value.trim() ? `${solEl.value.trim()}\n${line}` : line;
+
+    const totalEl = document.getElementById('os-total');
+    totalEl.value = (Number(totalEl.value || 0) + Number(s.price || 0)).toFixed(2);
+    setAppMsg(`Serviço "${s.name}" adicionado à O.S.`);
+  };
+}
+
+const btnAddProd = document.getElementById('btn-os-add-product');
+if (btnAddProd) {
+  btnAddProd.onclick = () => {
+    const id = document.getElementById('os-product-select').value;
+    const p = (state.products || []).find((x) => x.id === id);
+    if (!p) return;
+    const qty = Math.max(1, Number(document.getElementById('os-product-qty').value || 1));
+    const sub = Number(p.price || 0) * qty;
+
+    const partsEl = document.getElementById('os-parts');
+    const line = `${qty}x ${p.name} (${fmtMoney(sub)})`;
+    partsEl.value = partsEl.value.trim() ? `${partsEl.value.trim()}\n${line}` : line;
+
+    const totalEl = document.getElementById('os-total');
+    totalEl.value = (Number(totalEl.value || 0) + sub).toFixed(2);
+    document.getElementById('os-product-qty').value = 1;
+    setAppMsg(`Peça "${qty}x ${p.name}" adicionada à O.S.`);
+  };
+}
+
+// Mantém os seletores sempre atualizados quando carregar Clientes, Serviços ou Produtos
+const _osOrigClients = loadClients;
+loadClients = async function () { await _osOrigClients(); syncOsSelectors(); };
+
+const _osOrigServices = loadServices;
+loadServices = async function () { await _osOrigServices(); syncOsSelectors(); };
+
+const _osOrigProducts = loadProducts;
+loadProducts = async function () { await _osOrigProducts(); syncOsSelectors(); };
+
+// Sincroniza imediatamente ao abrir a página ou clicar na aba Ordem de Serviço
+syncOsSelectors();
+const osNavBtn = document.querySelector('.nav-btn[data-section="orders"]');
+if (osNavBtn) {
+  osNavBtn.addEventListener('click', syncOsSelectors);
+}
+// --- AUTOCOMPLETE AUTOMÁTICO NO CAMPO "Nome do Cliente" DA O.S. ---
+function fillOsClientFields(c) {
+  if (!c) return;
+  document.getElementById('os-client-name').value = c.name || '';
+  document.getElementById('os-client-doc').value = c.document || '';
+  document.getElementById('os-client-phone').value = c.phone || '';
+  document.getElementById('os-client-address').value = c.address || '';
+  const sel = document.getElementById('os-client-select');
+  if (sel) sel.value = c.id || '';
+}
+
+function syncOsClientDatalist() {
+  const nameInput = document.getElementById('os-client-name');
+  if (!nameInput) return;
+  let dl = document.getElementById('os-clients-datalist');
+  if (!dl) {
+    dl = document.createElement('datalist');
+    dl.id = 'os-clients-datalist';
+    document.body.appendChild(dl);
+    nameInput.setAttribute('list', 'os-clients-datalist');
+  }
+  dl.innerHTML = (state.clients || [])
+    .map((c) => `<option value="${c.name}"></option>`)
+    .join('');
+}
+
+const osNameInput = document.getElementById('os-client-name');
+if (osNameInput) {
+  osNameInput.addEventListener('input', () => {
+    const val = osNameInput.value.trim().toLowerCase();
+    if (!val) return;
+    const match = (state.clients || []).find((c) => (c.name || '').trim().toLowerCase() === val);
+    if (match) fillOsClientFields(match);
+  });
+}
+
+// Reaproveita syncOsSelectors para sempre atualizar o datalist também
+const _prevSyncOs = syncOsSelectors;
+syncOsSelectors = function () {
+  _prevSyncOs();
+  syncOsClientDatalist();
+};
+
+syncOsSelectors();
+// --- MENU DE PERFIL (AVATAR -> EMPRESA / SAIR) ---
+function syncTopbarAvatar() {
+  const img = document.getElementById('topbar-avatar-img');
+  const txt = document.getElementById('topbar-avatar-initials');
+  if (!img || !txt) return;
+
+  const logo = state.companyProfile?.logo_data;
+  if (logo) {
+    img.src = logo;
+    img.classList.remove('hidden');
+    txt.classList.add('hidden');
+  } else {
+    const label = state.companyProfile?.name || document.getElementById('cash-operator-name')?.textContent || 'AR';
+    txt.textContent = initials(label);
+    img.classList.add('hidden');
+    txt.classList.remove('hidden');
+  }
+}
+
+const profileBtn = document.getElementById('btn-profile-menu');
+const profileDropdown = document.getElementById('profile-dropdown');
+const openCompanyBtn = document.getElementById('menu-open-company');
+
+if (profileBtn && profileDropdown) {
+  profileBtn.onclick = (e) => {
+    e.stopPropagation();
+    profileDropdown.classList.toggle('hidden');
+  };
+  document.addEventListener('click', (e) => {
+    if (!profileDropdown.contains(e.target) && !profileBtn.contains(e.target)) {
+      profileDropdown.classList.add('hidden');
+    }
+  });
+}
+
+if (openCompanyBtn) {
+  openCompanyBtn.onclick = () => {
+    profileDropdown.classList.add('hidden');
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.section').forEach((s) => s.classList.add('hidden'));
+    document.getElementById('sec-company').classList.remove('hidden');
+  };
+}
+
+// Atualiza o avatar sempre que carregar ou salvar o Perfil da Empresa
+const _origLoadCompany = loadCompanyProfile;
+loadCompanyProfile = async function () {
+  await _origLoadCompany();
+  syncTopbarAvatar();
+};
+
+const compFormEl = document.getElementById('company-form');
+if (compFormEl) {
+  const _origCompSubmit = compFormEl.onsubmit;
+  compFormEl.onsubmit = async (e) => {
+    await _origCompSubmit(e);
+    syncTopbarAvatar();
+  };
+}
+
+syncTopbarAvatar();
+// --- CLICAR NA FOTO ABRE DIRETO A TELA EMPRESA ---
+const directProfileBtn = document.getElementById('btn-profile-menu');
+if (directProfileBtn) {
+  directProfileBtn.onclick = () => {
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.section').forEach((s) => s.classList.add('hidden'));
+    document.getElementById('sec-company').classList.remove('hidden');
+  };
+}
+
+// Re-vincula o botão Sair que agora fica no final da tela Empresa
+const logoutBtnBottom = document.getElementById('btn-logout');
+if (logoutBtnBottom) {
+  logoutBtnBottom.onclick = async () => {
+    try { await api('/auth/logout', { method: 'POST' }); } catch (_) {}
+    clearSession();
+    showAuth();
+  };
 }
