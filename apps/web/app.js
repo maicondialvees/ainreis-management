@@ -1233,3 +1233,140 @@ if (logoutBtnBottom) {
     showAuth();
   };
 }
+// --- FECHAMENTO MENSAL NO DASHBOARD ---
+function getCurrentMonthStr() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function renderMonthlyClosing() {
+  const filterEl = document.getElementById('dash-month-filter');
+  if (!filterEl) return;
+  if (!filterEl.value) filterEl.value = getCurrentMonthStr();
+
+  const targetMonth = filterEl.value; // YYYY-MM
+  const txs = (state.transactions || []).filter((t) => {
+    const rawDate = t.paid_at || t.created_at || '';
+    return rawDate.slice(0, 7) === targetMonth;
+  });
+
+  const totalIn = txs.filter((t) => t.type === 'in').reduce((acc, t) => acc + Number(t.amount || 0), 0);
+  const totalOut = txs.filter((t) => t.type === 'out').reduce((acc, t) => acc + Number(t.amount || 0), 0);
+  const balance = totalIn - totalOut;
+
+  document.getElementById('month-in').textContent = fmtMoney(totalIn);
+  document.getElementById('month-out').textContent = fmtMoney(totalOut);
+  const balEl = document.getElementById('month-balance');
+  balEl.textContent = fmtMoney(balance);
+  balEl.className = balance < 0 ? 'text-red' : 'text-green';
+  document.getElementById('month-count').textContent = txs.length;
+
+  const tbody = document.getElementById('month-methods-tbody');
+  if (tbody) {
+    const methods = ['pix', 'cash', 'card', 'transfer'].map((m) => {
+      const mIn = txs.filter((t) => t.payment_method === m && t.type === 'in').reduce((acc, t) => acc + Number(t.amount || 0), 0);
+      const mOut = txs.filter((t) => t.payment_method === m && t.type === 'out').reduce((acc, t) => acc + Number(t.amount || 0), 0);
+      return { method: m, mIn, mOut, net: mIn - mOut };
+    });
+
+    tbody.innerHTML = txs.length
+      ? methods.map((row) => `
+          <tr>
+            <td><strong>${payLabel(row.method)}</strong></td>
+            <td class="text-green">${fmtMoney(row.mIn)}</td>
+            <td class="text-red">${fmtMoney(row.mOut)}</td>
+            <td><strong>${fmtMoney(row.net)}</strong></td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="4" class="empty-row">Nenhum lançamento encontrado neste mês.</td></tr>';
+  }
+}
+
+const dashMonthEl = document.getElementById('dash-month-filter');
+if (dashMonthEl) {
+  if (!dashMonthEl.value) dashMonthEl.value = getCurrentMonthStr();
+  dashMonthEl.onchange = renderMonthlyClosing;
+}
+
+// Atualiza o fechamento mensal sempre que carregar transações ou clicar na aba Resumo
+const _monthlyOrigLoadTx = loadTransactions;
+loadTransactions = async function () {
+  await _monthlyOrigLoadTx();
+  renderMonthlyClosing();
+};
+
+const dashNavBtn = document.querySelector('.nav-btn[data-section="dashboard"]');
+if (dashNavBtn) {
+  dashNavBtn.addEventListener('click', renderMonthlyClosing);
+}
+
+renderMonthlyClosing();
+// --- COPIAR LINK PÚBLICO DE AGENDAMENTO ---
+const copyBookBtn = document.getElementById('btn-copy-booking-link');
+if (copyBookBtn) {
+  copyBookBtn.onclick = async () => {
+    const url = `${window.location.origin}/agendar.html?empresa=${state.tenantId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setAppMsg('Link de agendamento copiado! Envie para seus clientes.');
+    } catch (_) {
+      prompt('Copie o link de agendamento:', url);
+    }
+  };
+}
+// --- GESTÃO DE EQUIPE / PROFISSIONAIS ---
+const roleLabel = (r) => ({
+  owner: 'Proprietário',
+  admin: 'Administrador',
+  manager: 'Gerente',
+  staff: 'Profissional',
+}[r] || r || 'Profissional');
+
+async function loadTeamUsers() {
+  const tbody = document.getElementById('team-tbody');
+  if (!tbody) return;
+  try {
+    const res = await api('/team/users');
+    const rows = res.data || res || [];
+    tbody.innerHTML = rows.length
+      ? rows.map((u) => `
+          <tr>
+            <td><span class="avatar">${initials(u.name)}</span><strong>${u.name}</strong></td>
+            <td>${u.email}</td>
+            <td><span class="badge">${roleLabel(u.role || u.pivot?.role)}</span></td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="3" class="empty-row">Nenhum profissional cadastrado ainda.</td></tr>';
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-row">${err.message}</td></tr>`;
+  }
+}
+
+const teamForm = document.getElementById('team-form');
+if (teamForm) {
+  teamForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/team/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: document.getElementById('team-name').value.trim(),
+          email: document.getElementById('team-email').value.trim(),
+          password: document.getElementById('team-password').value,
+          role: document.getElementById('team-role').value,
+        }),
+      });
+      e.target.reset();
+      await loadTeamUsers();
+      setAppMsg('Profissional cadastrado com sucesso! Ele já pode fazer login.');
+    } catch (err) {
+      setAppMsg(err.message, true);
+    }
+  };
+}
+
+// Carrega a equipe sempre que abrir a tela Empresa
+const _teamProfileBtn = document.getElementById('btn-profile-menu');
+if (_teamProfileBtn) {
+  _teamProfileBtn.addEventListener('click', loadTeamUsers);
+}

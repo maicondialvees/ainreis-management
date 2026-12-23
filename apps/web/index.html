@@ -100,6 +100,36 @@
           <div class="card"><span>Produtos</span><strong id="count-products">0</strong></div>
           <div class="card"><span>Agendamentos</span><strong id="count-appts">0</strong></div>
         </div>
+        <div class="panel" style="margin-top:16px;">
+          <div class="sec-head" style="margin-bottom:12px;">
+            <div>
+              <h3 style="margin:0;font-size:1.1rem;">Fechamento Mensal</h3>
+              <span class="meta">Filtre por mês para acompanhar entradas, saídas e resultado</span>
+            </div>
+            <input type="month" id="dash-month-filter" style="max-width:190px;" />
+          </div>
+
+          <div class="cards" style="margin-bottom:14px;">
+            <div class="card"><span>Entradas do Mês</span><strong id="month-in" class="text-green">R$ 0,00</strong></div>
+            <div class="card"><span>Saídas do Mês</span><strong id="month-out" class="text-red">R$ 0,00</strong></div>
+            <div class="card highlight"><span>Resultado do Mês</span><strong id="month-balance">R$ 0,00</strong></div>
+            <div class="card"><span>Lançamentos no Mês</span><strong id="month-count">0</strong></div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Meio de Pagamento</th>
+                  <th>Entradas</th>
+                  <th>Saídas</th>
+                  <th>Líquido</th>
+                </tr>
+              </thead>
+              <tbody id="month-methods-tbody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <!-- CLIENTES -->
@@ -222,6 +252,7 @@
         </div>
         <div class="toolbar">
           <button type="button" class="btn-fab" data-toggle="appt-form-wrap">+ Novo</button>
+          <button type="button" id="btn-copy-booking-link" class="btn-ghost">Copiar link de agendamento</button>
           <input type="search" id="search-appts" class="search-input" placeholder="Buscar por cliente ou serviço..." />
         </div>
         <div id="appt-form-wrap" class="panel hidden">
@@ -485,6 +516,42 @@
               <button type="button" id="btn-logout" class="btn-danger-sm" style="min-height:42px;padding:10px 18px;margin-left:auto;">Sair da conta</button>
             </div>
           </form>
+        </div>
+
+        <div class="panel" style="margin-top:16px;">
+          <div class="sec-head" style="margin-bottom:12px;">
+            <div>
+              <h3 style="margin:0;font-size:1.1rem;">Equipe / Profissionais</h3>
+              <span class="meta">Cadastre funcionários para que cada um tenha login e caixa próprio</span>
+            </div>
+          </div>
+
+          <form id="team-form" class="grid-form" style="margin-bottom:16px;">
+            <input type="text" id="team-name" required placeholder="Nome do profissional *" />
+            <input type="email" id="team-email" required placeholder="E-mail de login *" />
+            <input type="password" id="team-password" required minlength="6" placeholder="Senha (mín. 6) *" />
+            <select id="team-role">
+              <option value="staff">Atendente / Profissional</option>
+              <option value="manager">Gerente</option>
+              <option value="admin">Administrador</option>
+            </select>
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">+ Adicionar profissional</button>
+            </div>
+          </form>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Profissional</th>
+                  <th>E-mail</th>
+                  <th>Perfil</th>
+                </tr>
+              </thead>
+              <tbody id="team-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
     </main>

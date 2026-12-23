@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AuthOnboardingController;
 use App\Http\Controllers\Api\V1\CashRegisterController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\CompanyProfileController;
+use App\Http\Controllers\Api\V1\PublicBookingController;
 use App\Http\Controllers\Api\V1\ServiceOrderController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ServiceController;
@@ -19,6 +20,11 @@ Route::prefix('v1')->group(function () {
         'status' => 'ok',
         'service' => 'ainreis-management-api',
     ]));
+
+    Route::prefix('public/{tenantId}')->group(function () {
+        Route::get('/booking-info', [PublicBookingController::class, 'info']);
+        Route::post('/book', [PublicBookingController::class, 'book']);
+    });
 
     Route::prefix('auth')->group(function () {
         Route::post('/register', [AuthOnboardingController::class, 'register']);

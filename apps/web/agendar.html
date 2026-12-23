@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agendar Serviço — AinReis Management</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="auth-container">
+    <div class="auth-card" style="max-width:460px;">
+      <img id="pub-logo" src="assets/logo-horizontal.png" alt="Logo da empresa" class="auth-logo" />
+      <h2 id="pub-company-name" style="text-align:center;margin:4px 0 4px;font-size:1.25rem;">Agendamento Online</h2>
+      <p id="pub-company-meta" class="subtitle" style="margin-bottom:18px;">Escolha o serviço e o melhor horário para você</p>
+
+      <form id="pub-book-form" class="form">
+        <label>Serviço *
+          <select id="pub-service" required>
+            <option value="">Carregando serviços...</option>
+          </select>
+        </label>
+        <label>Data e Horário *
+          <input type="datetime-local" id="pub-start" required />
+        </label>
+        <label>Seu Nome *
+          <input type="text" id="pub-name" required placeholder="Nome completo" />
+        </label>
+        <label>Seu WhatsApp / Telefone *
+          <input type="text" id="pub-phone" required placeholder="(61) 99999-9999" />
+        </label>
+        <label>E-mail (opcional)
+          <input type="email" id="pub-email" placeholder="voce@email.com" />
+        </label>
+        <label>Observação (opcional)
+          <input type="text" id="pub-notes" placeholder="Algum detalhe adicional?" />
+        </label>
+        <button type="submit" class="btn-fab" style="width:100%;margin-top:4px;">Confirmar Agendamento</button>
+      </form>
+
+      <p id="pub-msg" class="msg" style="text-align:center;"></p>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://localhost:8000/api/v1';
+    const params = new URLSearchParams(window.location.search);
+    const tenantId = params.get('empresa') || '';
+    const msgEl = document.getElementById('pub-msg');
+    const fmtMoney = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    function showMsg(text, ok = false) {
+      msgEl.textContent = text;
+      msgEl.style.color = ok ? '#15803d' : '#b91c1c';
+    }
+
+    async function loadBookingInfo() {
+      if (!tenantId) {
+        showMsg('Link de agendamento inválido. Falta o código da empresa.');
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/public/${tenantId}/booking-info`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Empresa não encontrada.');
+
+        document.getElementById('pub-company-name').textContent = data.company.name;
+        const meta = [data.company.phone, data.company.address].filter(Boolean).join(' • ');
+        if (meta) document.getElementById('pub-company-meta').textContent = meta;
+        if (data.company.logo_data) document.getElementById('pub-logo').src = data.company.logo_data;
+
+        const sel = document.getElementById('pub-service');
+        sel.innerHTML = data.services.length
+          ? '<option value="">Selecione um serviço...</option>' +
+            data.services.map((s) => `<option value="${s.id}">${s.name} — ${fmtMoney(s.price)} (${s.duration_minutes} min)</option>`).join('')
+          : '<option value="">Nenhum serviço disponível no momento</option>';
+      } catch (err) {
+        showMsg(err.message);
+      }
+    }
+
+    document.getElementById('pub-book-form').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!tenantId) return showMsg('Link inválido.');
+      try {
+        const res = await fetch(`${API_BASE}/public/${tenantId}/book`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({
+            service_id: document.getElementById('pub-service').value,
+            starts_at: document.getElementById('pub-start').value,
+            client_name: document.getElementById('pub-name').value.trim(),
+            client_phone: document.getElementById('pub-phone').value.trim(),
+            client_email: document.getElementById('pub-email').value.trim() || null,
+            notes: document.getElementById('pub-notes').value.trim() || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+          throw new Error(firstErr || data.message || 'Erro ao agendar.');
+        }
+        e.target.reset();
+        showMsg(`Agendamento confirmado para ${new Date(data.data.starts_at).toLocaleString('pt-BR')}!`, true);
+      } catch (err) {
+        showMsg(err.message);
+      }
+    };
+
+    loadBookingInfo();
+  </script>
+</body>
+</html>
